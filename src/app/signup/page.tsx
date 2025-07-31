@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import { DiBuyLogo } from "@/components/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2 } from "lucide-react";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -26,6 +27,7 @@ export default function SignupPage() {
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [role, setRole] = useState<'Shopper' | 'Agent'>('Shopper');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -35,8 +37,8 @@ export default function SignupPage() {
     setLoading(true);
     setError('');
     try {
-      await signup(email, password, `${firstName} ${lastName}`);
-      router.push('/shopper');
+      await signup(email, password, `${firstName} ${lastName}`, role);
+      router.push(role === 'Agent' ? '/agent' : '/shopper');
     } catch (err: any) {
       setError(err.message || 'Failed to signup.');
     } finally {
@@ -50,6 +52,8 @@ export default function SignupPage() {
     try {
         auth.useDeviceLanguage();
         await loginWithGoogle();
+        // NOTE: Google sign-in defaults to shopper. A more complex flow
+        // would be needed to allow role selection.
         router.push('/shopper');
     } catch (err: any) {
         console.error("Google Login Error:", err);
@@ -66,13 +70,30 @@ export default function SignupPage() {
             <div className="mb-4 flex justify-center">
                 <DiBuyLogo />
             </div>
-          <CardTitle className="text-2xl font-headline">Sign Up</CardTitle>
+          <CardTitle className="text-2xl font-headline">Create an Account</CardTitle>
           <CardDescription>
-            Enter your information to create an account
+            Choose your role and enter your details to get started.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="grid gap-4">
+            <div className="grid gap-2">
+                <Label>I am a...</Label>
+                <RadioGroup defaultValue="Shopper" className="grid grid-cols-2 gap-4" onValueChange={(value: 'Shopper' | 'Agent') => setRole(value)}>
+                    <div>
+                        <RadioGroupItem value="Shopper" id="shopper" className="peer sr-only" />
+                        <Label htmlFor="shopper" className="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary">
+                            Shopper
+                        </Label>
+                    </div>
+                     <div>
+                        <RadioGroupItem value="Agent" id="agent" className="peer sr-only" />
+                        <Label htmlFor="agent" className="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary">
+                            Agent
+                        </Label>
+                    </div>
+                </RadioGroup>
+            </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label htmlFor="first-name">First name</Label>
@@ -107,7 +128,7 @@ export default function SignupPage() {
                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Create an account
             </Button>
-            <Button variant="outline" className="w-full" onClick={handleGoogleLogin} disabled={loading || googleLoading}>
+            <Button variant="outline" className="w-full" type="button" onClick={handleGoogleLogin} disabled={loading || googleLoading}>
               {googleLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Sign up with Google
             </Button>

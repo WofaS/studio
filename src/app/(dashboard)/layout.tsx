@@ -42,6 +42,7 @@ import {
 import { useTheme } from 'next-themes';
 import { useAuth } from '@/hooks/use-auth';
 import { Skeleton } from '@/components/ui/skeleton';
+import type { UserProfile } from '@/hooks/use-auth';
 
 type NavItem = {
   href: string;
@@ -70,9 +71,9 @@ const navItems: Record<string, NavItem[]> = {
   ],
 };
 
-function getRoleFromPath(pathname: string): keyof typeof navItems {
-  if (pathname.startsWith('/admin')) return 'admin';
-  if (pathname.startsWith('/agent')) return 'agent';
+function getRoleFromPath(pathname: string, userProfile: UserProfile | null): keyof typeof navItems {
+  if (pathname.startsWith('/admin') && userProfile?.role === 'Admin') return 'admin';
+  if (pathname.startsWith('/agent') && userProfile?.role === 'Agent') return 'agent';
   return 'shopper';
 }
 
@@ -105,10 +106,10 @@ function ThemeToggle() {
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, loading, logout } = useAuth();
+  const { user, userProfile, loading, logout } = useAuth();
 
-  const role = getRoleFromPath(pathname);
-  const currentNavItems = navItems[role];
+  const role = getRoleFromPath(pathname, userProfile);
+  const currentNavItems = navItems[role] || navItems.shopper;
   const pageTitle = getPageTitle(pathname, role);
 
   React.useEffect(() => {

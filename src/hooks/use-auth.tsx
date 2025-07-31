@@ -16,14 +16,27 @@ import {
   sendPasswordResetEmail,
   GoogleAuthProvider,
   signInWithPopup,
+  UserCredential
 } from 'firebase/auth';
 import { auth } from '@/lib/firebase/auth';
+import { db } from '@/lib/firebase/firestore';
+import { doc, setDoc, getDoc } from 'firebase/firestore';
+
+// Define a type for our custom user data, including the role
+export interface UserProfile {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  photoURL: string | null;
+  role: 'Shopper' | 'Agent' | 'Admin';
+}
 
 interface AuthContextType {
   user: User | null;
+  userProfile: UserProfile | null;
   loading: boolean;
   login: (email: string, pass: string) => Promise<any>;
-  signup: (email: string, pass: string, name: string) => Promise<any>;
+  signup: (email: string, pass: string, name: string, role: 'Shopper' | 'Agent') => Promise<any>;
   logout: () => Promise<any>;
   sendPasswordReset: (email: string) => Promise<any>;
   loginWithGoogle: () => Promise<any>;
@@ -31,13 +44,50 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// Helper function to create a user profile in Firestore
+const createUserProfileDocument = async (user: User, additionalData: Partial<UserProfile>) => {
+    if (!user) return;
+
+    const userRef = doc(db, 'users', user.uid);
+    const snapshot = await getDoc(userRef);
+
+    if (!snapshot.exists()) {
+        const { displayName, email, photoURL } = user;
+        const createdAt = new Date();
+
+        try {
+            await setDoc(userRef, {
+                displayName,
+                email,
+                photoURL,
+                createdAt,
+                ...additionalData,
+            });
+        } catch (error) {
+            console.error("Error creating user profile", error);
+        }
+    }
+    return userRef;
+}
+
+
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setUser(user);
+    const unsubscribe = onAuthStateChanged(auth, async (userAuth) => {
+      if (userAuth) {
+        const userRef = doc(db, 'users', userAuth.uid);
+        const snapshot = await getDoc(userRef);
+        if (snapshot.exists()) {
+          setUserProfile(snapshot.data() as UserProfile);
+        }
+      } else {
+        setUserProfile(null);
+      }
+      setUser(userAuth);
       setLoading(false);
     });
     return () => unsubscribe();
@@ -47,9 +97,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return signInWithEmailAndPassword(auth, email, pass);
   };
 
-  const signup = async (email: string, pass: string, name: string) => {
+  const signup = async (email: string, pass: string, name: string, role: 'Shopper' | 'Agent') => {
     const userCredential = await createUserWithEmailAndPassword(auth, email, pass);
-    await updateProfile(userCredential.user, { displayName: name });
+    const { user } = userCredential;
+    await updateProfile(user, { displayName: name });
+    // Create a user profile document in Firestore with the selected role
+    await createUserProfileDocument(user, { role });
     return userCredential;
   };
 
@@ -61,13 +114,27 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return sendPasswordResetEmail(auth, email);
   }
 
-  const loginWithGoogle = () => {
+  const handleUserAuth = async (userCredential: UserCredential) => {
+    const { user } = userCredential;
+    const userRef = doc(db, 'users', user.uid);
+    const snapshot = await getDoc(userRef);
+
+    // If it's a new user (no document in Firestore), create one.
+    if (!snapshot.exists()) {
+        await createUserProfileDocument(user, { role: 'Shopper' });
+    }
+  }
+
+  const loginWithGoogle = async () => {
     const provider = new GoogleAuthProvider();
-    return signInWithPopup(auth, provider);
+    const userCredential = await signInWithPopup(auth, provider);
+    await handleUserAuth(userCredential); // Handle profile creation
+    return userCredential;
   }
 
   const value = {
     user,
+    userProfile,
     loading,
     login,
     signup,
