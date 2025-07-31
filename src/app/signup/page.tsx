@@ -27,18 +27,35 @@ export default function SignupPage() {
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState('');
   const [role, setRole] = useState<'Shopper' | 'Agent'>('Shopper');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+
+   const handleLoginRedirect = (role: 'Admin' | 'Agent' | 'Shopper') => {
+    switch(role) {
+      case 'Admin':
+        router.push('/admin');
+        break;
+      case 'Agent':
+        router.push('/agent');
+        break;
+      case 'Shopper':
+        router.push('/shopper');
+        break;
+      default:
+        router.push('/shopper');
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
     try {
-      await signup(email, password, `${firstName} ${lastName}`, role);
-      router.push(role === 'Agent' ? '/agent' : '/shopper');
+      await signup(email, password, `${firstName} ${lastName}`, role, phone);
+      handleLoginRedirect(role);
     } catch (err: any) {
       setError(err.message || 'Failed to signup.');
     } finally {
@@ -51,10 +68,8 @@ export default function SignupPage() {
     setError('');
     try {
         auth.useDeviceLanguage();
-        await loginWithGoogle();
-        // NOTE: Google sign-in defaults to shopper. A more complex flow
-        // would be needed to allow role selection.
-        router.push('/shopper');
+        const userProfile = await loginWithGoogle();
+        handleLoginRedirect(userProfile.role);
     } catch (err: any) {
         console.error("Google Login Error:", err);
         setError(err.message || 'Failed to login with Google.');
@@ -113,6 +128,16 @@ export default function SignupPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+              />
+            </div>
+             <div className="grid gap-2">
+              <Label htmlFor="phone">Phone</Label>
+              <Input
+                id="phone"
+                type="tel"
+                placeholder="(123) 456-7890"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
               />
             </div>
             <div className="grid gap-2">

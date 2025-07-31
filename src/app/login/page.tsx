@@ -28,13 +28,29 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
+  const handleLoginRedirect = (role: 'Admin' | 'Agent' | 'Shopper') => {
+    switch(role) {
+      case 'Admin':
+        router.push('/admin');
+        break;
+      case 'Agent':
+        router.push('/agent');
+        break;
+      case 'Shopper':
+        router.push('/shopper');
+        break;
+      default:
+        router.push('/shopper');
+    }
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
     try {
-      await login(email, password);
-      router.push('/shopper');
+      const userProfile = await login(email, password);
+      handleLoginRedirect(userProfile.role);
     } catch (err: any) {
       setError(err.message || 'Failed to login.');
     } finally {
@@ -47,8 +63,8 @@ export default function LoginPage() {
     setError('');
     try {
         auth.useDeviceLanguage();
-        await loginWithGoogle();
-        router.push('/shopper');
+        const userProfile = await loginWithGoogle();
+        handleLoginRedirect(userProfile.role);
     } catch (err: any) {
         console.error("Google Login Error:", err);
         setError(err.message || 'Failed to login with Google.');
@@ -103,7 +119,7 @@ export default function LoginPage() {
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Login
             </Button>
-            <Button variant="outline" className="w-full" onClick={handleGoogleLogin} disabled={loading || googleLoading}>
+            <Button variant="outline" className="w-full" type="button" onClick={handleGoogleLogin} disabled={loading || googleLoading}>
                  {googleLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Login with Google
             </Button>

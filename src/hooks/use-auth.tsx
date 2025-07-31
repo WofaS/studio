@@ -27,6 +27,7 @@ export interface UserProfile {
   email: string | null;
   displayName: string | null;
   photoURL: string | null;
+  phone: string | null;
   role: 'Shopper' | 'Agent' | 'Admin';
 }
 
@@ -34,11 +35,11 @@ interface AuthContextType {
   user: User | null;
   userProfile: UserProfile | null;
   loading: boolean;
-  login: (email: string, pass: string) => Promise<any>;
-  signup: (email: string, pass: string, name: string, role: 'Shopper' | 'Agent') => Promise<any>;
+  login: (email: string, pass: string) => Promise<UserProfile>;
+  signup: (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone?: string) => Promise<any>;
   logout: () => Promise<any>;
   sendPasswordReset: (email: string) => Promise<any>;
-  loginWithGoogle: () => Promise<any>;
+  loginWithGoogle: () => Promise<UserProfile>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -51,18 +52,34 @@ const createUserProfileDocument = async (user: User, additionalData: Partial<Use
     const { displayName, email, photoURL } = user;
     const createdAt = new Date();
 
+    const dataToSet = {
+        displayName,
+        email,
+        photoURL,
+        createdAt,
+        phone: '', // Default empty phone
+        ...additionalData,
+    };
+
     try {
-        // We use setDoc here to either create a new document or overwrite an existing one.
-        // This is useful for Google Sign-in where the user might already exist.
-        await setDoc(userRef, {
-            displayName,
-            email,
-            photoURL,
-            createdAt,
-            ...additionalData,
-        }, { merge: true }); // Merge true prevents overwriting fields if they exist
+        await setDoc(userRef, dataToSet, { merge: true });
     } catch (error) {
         console.error("Error creating user profile", error);
+        throw error;
+    }
+}
+
+const fetchUserProfile = async (user: User): Promise<UserProfile> => {
+    const userRef = doc(db, 'users', user.uid);
+    const snapshot = await getDoc(userRef);
+    if (snapshot.exists()) {
+        return snapshot.data() as UserProfile;
+    } else {
+        // This case should ideally not be hit if profiles are created on signup.
+        // But as a fallback, create a profile.
+        await createUserProfileDocument(user, { role: 'Shopper' });
+        const newSnapshot = await getDoc(userRef);
+        return newSnapshot.data() as UserProfile;
     }
 }
 
@@ -75,20 +92,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (userAuth) => {
       if (userAuth) {
-        const userRef = doc(db, 'users', userAuth.uid);
-        const snapshot = await getDoc(userRef);
-        if (snapshot.exists()) {
-          setUserProfile(snapshot.data() as UserProfile);
-        } else {
-           // If the user is authenticated but has no profile, create one.
-           // This can happen if they signed up but the profile creation failed.
-           // We'll default to 'Shopper' role here.
-           await createUserProfileDocument(userAuth, { role: 'Shopper' });
-           const newSnapshot = await getDoc(userRef);
-           if (newSnapshot.exists()){
-             setUserProfile(newSnapshot.data() as UserProfile);
-           }
-        }
+        const profile = await fetchUserProfile(userAuth);
+        setUserProfile(profile);
       } else {
         setUserProfile(null);
       }
@@ -98,21 +103,21 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return () => unsubscribe();
   }, []);
 
-  const login = (email: string, pass: string) => {
-    return signInWithEmailAndPassword(auth, email, pass);
+  const login = async (email: string, pass: string): Promise<UserProfile> => {
+    const userCredential = await signInWithEmailAndPassword(auth, email, pass);
+    const profile = await fetchUserProfile(userCredential.user);
+    setUserProfile(profile);
+    return profile;
   };
 
-  const signup = async (email: string, pass: string, name: string, role: 'Shopper' | 'Agent') => {
+  const signup = async (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone: string = '') => {
     const userCredential = await createUserWithEmailAndPassword(auth, email, pass);
     const { user } = userCredential;
     await updateProfile(user, { displayName: name });
-    await createUserProfileDocument(user, { role });
+    await createUserProfileDocument(user, { role, phone });
     // Manually set the user profile after signup to ensure it's available immediately
-    const userRef = doc(db, 'users', user.uid);
-    const snapshot = await getDoc(userRef);
-    if (snapshot.exists()) {
-      setUserProfile(snapshot.data() as UserProfile);
-    }
+    const profile = await fetchUserProfile(user);
+    setUserProfile(profile);
     return userCredential;
   };
 
@@ -124,7 +129,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return sendPasswordResetEmail(auth, email);
   }
 
-  const loginWithGoogle = async () => {
+  const loginWithGoogle = async (): Promise<UserProfile> => {
     const provider = new GoogleAuthProvider();
     const userCredential = await signInWithPopup(auth, provider);
     const { user } = userCredential;
@@ -135,13 +140,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (!snapshot.exists()) {
         await createUserProfileDocument(user, { role: 'Shopper' });
     }
-    // Manually set the user profile after google login to ensure it's available immediately
-    const updatedSnapshot = await getDoc(userRef);
-     if (updatedSnapshot.exists()) {
-      setUserProfile(updatedSnapshot.data() as UserProfile);
-    }
-
-    return userCredential;
+    
+    const profile = await fetchUserProfile(user);
+    setUserProfile(profile);
+    return profile;
   }
 
   const value = {

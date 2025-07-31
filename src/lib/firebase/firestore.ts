@@ -21,3 +21,9 @@ export async function updateUserRole(uid: string, role: 'Shopper' | 'Agent' | 'A
         role: role
     });
 }
+
+// Function to update a user's profile data
+export async function updateUserProfile(uid: string, data: { displayName?: string, phone?: string }) {
+    const userRef = doc(db, 'users', uid);
+    await updateDoc(userRef, data);
+}

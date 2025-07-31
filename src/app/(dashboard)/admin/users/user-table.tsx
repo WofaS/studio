@@ -62,6 +62,7 @@ export function UserManagementTable({ users: initialUsers }: UserManagementTable
         <TableRow>
           <TableHead>User</TableHead>
           <TableHead>Email</TableHead>
+          <TableHead>Phone</TableHead>
           <TableHead>Role</TableHead>
         </TableRow>
       </TableHeader>
@@ -78,6 +79,7 @@ export function UserManagementTable({ users: initialUsers }: UserManagementTable
               </div>
             </TableCell>
             <TableCell>{user.email}</TableCell>
+            <TableCell>{user.phone || 'N/A'}</TableCell>
             <TableCell>
                 <div className="flex items-center gap-2">
                     {loadingStates[user.uid] ? (

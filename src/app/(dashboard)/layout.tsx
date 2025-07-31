@@ -38,6 +38,7 @@ import {
   Moon,
   Sun,
   Repeat,
+  User as UserIcon,
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useAuth } from '@/hooks/use-auth';
@@ -74,10 +75,18 @@ const navItems: Record<string, NavItem[]> = {
 function getRoleFromPath(pathname: string, userProfile: UserProfile | null): keyof typeof navItems {
   if (pathname.startsWith('/admin') && userProfile?.role === 'Admin') return 'admin';
   if (pathname.startsWith('/agent') && userProfile?.role === 'Agent') return 'agent';
+  if (pathname.startsWith('/shopper')) return 'shopper';
+  if (pathname.startsWith('/profile')) {
+      if(userProfile?.role === 'Admin') return 'admin';
+      if(userProfile?.role === 'Agent') return 'agent';
+      return 'shopper';
+  }
   return 'shopper';
 }
 
-function getPageTitle(pathname: string, role: string): string {
+function getPageTitle(pathname: string, role: string, userProfile: UserProfile | null): string {
+    if (pathname.includes('/profile')) return 'My Profile';
+
   const allNavItems = [...navItems.shopper, ...navItems.agent, ...navItems.admin];
   const item = allNavItems.find(it => it.href === pathname);
   if (item) return item.label;
@@ -110,7 +119,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const role = getRoleFromPath(pathname, userProfile);
   const currentNavItems = navItems[role] || navItems.shopper;
-  const pageTitle = getPageTitle(pathname, role);
+  const pageTitle = getPageTitle(pathname, role, userProfile);
 
   React.useEffect(() => {
     if (!loading && !user) {
@@ -210,6 +219,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                       </div>
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
+                     <DropdownMenuItem asChild>
+                      <Link href="/profile">
+                        <UserIcon className="mr-2 h-4 w-4" />
+                        <span>Profile</span>
+                      </Link>
+                    </DropdownMenuItem>
                     <DropdownMenuItem onClick={handleLogout}>
                       <LogOut className="mr-2 h-4 w-4" />
                       <span>Log out</span>
