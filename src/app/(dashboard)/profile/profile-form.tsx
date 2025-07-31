@@ -25,9 +25,7 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
 import { updateUserProfile } from '@/lib/firebase/firestore';
-import { updateProfile } from 'firebase/auth';
-import { auth } from '@/lib/firebase/auth';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 
 const profileSchema = z.object({
@@ -58,18 +56,11 @@ export function ProfileForm() {
     setLoading(true);
 
     try {
-      // Update Firestore document
+      // Update Firestore document - this is the only call needed.
       await updateUserProfile(user.uid, {
         displayName: values.displayName,
         phone: values.phone,
       });
-
-      // Update Firebase Auth profile
-      if (auth.currentUser) {
-        await updateProfile(auth.currentUser, {
-          displayName: values.displayName,
-        });
-      }
 
       toast({
         title: "Profile updated successfully!",
