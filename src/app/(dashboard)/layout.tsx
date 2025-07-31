@@ -51,20 +51,20 @@ type NavItem = {
 const navItems: Record<string, NavItem[]> = {
   shopper: [
     { href: '/shopper', icon: LayoutDashboard, label: 'Dashboard', tooltip: 'Dashboard' },
-    { href: '#', icon: MessageSquare, label: 'Chat', tooltip: 'Chat' },
-    { href: '#', icon: Ticket, label: 'Support Tickets', tooltip: 'Support' },
+    { href: '/shopper/chat', icon: MessageSquare, label: 'Chat', tooltip: 'Chat' },
+    { href: '/shopper/support', icon: Ticket, label: 'Support Tickets', tooltip: 'Support' },
   ],
   agent: [
     { href: '/agent', icon: LayoutDashboard, label: 'Dashboard', tooltip: 'Dashboard' },
-    { href: '#', icon: Briefcase, label: 'Available Jobs', tooltip: 'Jobs' },
-    { href: '#', icon: Repeat, label: 'My Transactions', tooltip: 'Transactions' },
-    { href: '#', icon: Ticket, label: 'Support Tickets', tooltip: 'Support' },
+    { href: '/agent/jobs', icon: Briefcase, label: 'Available Jobs', tooltip: 'Jobs' },
+    { href: '/agent/transactions', icon: Repeat, label: 'My Transactions', tooltip: 'Transactions' },
+    { href: '/agent/support', icon: Ticket, label: 'Support Tickets', tooltip: 'Support' },
   ],
   admin: [
     { href: '/admin', icon: LayoutDashboard, label: 'Dashboard', tooltip: 'Dashboard' },
     { href: '/admin/recommend', icon: Bot, label: 'AI Recommend', tooltip: 'AI Agent Recommendations' },
-    { href: '#', icon: Users, label: 'Manage Users', tooltip: 'Users' },
-    { href: '#', icon: Ticket, label: 'All Tickets', tooltip: 'Support' },
+    { href: '/admin/users', icon: Users, label: 'Manage Users', tooltip: 'Users' },
+    { href: '/admin/support', icon: Ticket, label: 'All Tickets', tooltip: 'Support' },
   ],
 };
 
@@ -136,7 +136,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <SidebarContent>
           <SidebarMenu>
             {currentNavItems.map((item) => (
-              <SidebarMenuItem key={item.href}>
+              <SidebarMenuItem key={`${item.href}-${item.label}`}>
                 <Link href={item.href} passHref>
                   <SidebarMenuButton
                     isActive={pathname === item.href}
