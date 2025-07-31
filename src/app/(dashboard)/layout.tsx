@@ -36,7 +36,10 @@ import {
   Ticket,
   Users,
   Briefcase,
+  Moon,
+  Sun,
 } from 'lucide-react';
+import { useTheme } from 'next-themes';
 
 type NavItem = {
   href: string;
@@ -78,6 +81,22 @@ function getPageTitle(pathname: string, role: string): string {
 
   const roleCapitalized = role.charAt(0).toUpperCase() + role.slice(1);
   return `${roleCapitalized} Dashboard`;
+}
+
+function ThemeToggle() {
+    const { setTheme, theme } = useTheme();
+
+    return (
+        <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
+            aria-label="Toggle theme"
+        >
+            <Sun className="h-5 w-5 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
+            <Moon className="absolute h-5 w-5 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
+        </Button>
+    )
 }
 
 
@@ -133,4 +152,52 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </SidebarContent>
         <SidebarFooter>
              <Link href="/" passHref>
-                <SidebarMenuButton tooltip
+                <SidebarMenuButton tooltip={{ children: "Log Out" }}>
+                    <LogOut />
+                    <span>Log Out</span>
+                </SidebarMenuButton>
+             </Link>
+        </SidebarFooter>
+      </Sidebar>
+      <SidebarInset>
+        <header className="flex items-center justify-between p-4 border-b">
+            <div className="flex items-center gap-4">
+                <SidebarTrigger className="md:hidden" />
+                <h1 className="text-2xl font-headline font-semibold tracking-tight">{pageTitle}</h1>
+            </div>
+            <div className="flex items-center gap-4">
+                <ThemeToggle />
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" className="relative h-8 w-8 rounded-full">
+                      <Avatar className="h-8 w-8">
+                        <AvatarImage src="https://i.pravatar.cc/40?u=1" alt="User" />
+                        <AvatarFallback>U</AvatarFallback>
+                      </Avatar>
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent className="w-56" align="end" forceMount>
+                    <DropdownMenuLabel className="font-normal">
+                      <div className="flex flex-col space-y-1">
+                        <p className="text-sm font-medium leading-none">Shopper</p>
+                        <p className="text-xs leading-none text-muted-foreground">
+                          shopper@example.com
+                        </p>
+                      </div>
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem>
+                      <LogOut className="mr-2 h-4 w-4" />
+                      <span>Log out</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+            </div>
+        </header>
+        <main className="flex-1 p-4 md:p-6 lg:p-8">
+            {children}
+        </main>
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}

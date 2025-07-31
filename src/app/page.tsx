@@ -3,15 +3,22 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DiBuyLogo } from '@/components/icons';
 import { ShoppingCart, UserCog, ShieldCheck } from 'lucide-react';
+import { ThemeToggle } from '@/components/theme-toggle';
 
 export default function LandingPage() {
   return (
     <div className="flex flex-col min-h-dvh bg-background">
       <header className="container mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
         <DiBuyLogo />
-        <Button variant="ghost" asChild>
-            <Link href="/shopper">Login</Link>
-        </Button>
+        <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Button variant="ghost" asChild>
+                <Link href="/login">Login</Link>
+            </Button>
+            <Button asChild>
+                <Link href="/signup">Sign Up</Link>
+            </Button>
+        </div>
       </header>
       <main className="flex-grow container mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center justify-center text-center py-16">
         <h1 className="text-4xl md:text-6xl font-headline font-bold tracking-tight mb-4">
