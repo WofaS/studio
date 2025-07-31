@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useForm } from 'react-hook-form';
@@ -25,7 +26,7 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
 import { updateUserProfile } from '@/lib/firebase/firestore';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
 
 const profileSchema = z.object({
@@ -43,12 +44,22 @@ export function ProfileForm() {
 
   const form = useForm<z.infer<typeof profileSchema>>({
     resolver: zodResolver(profileSchema),
-    values: {
-      displayName: userProfile?.displayName ?? '',
-      email: userProfile?.email ?? '',
-      phone: userProfile?.phone ?? '',
+    defaultValues: {
+      displayName: '',
+      email: '',
+      phone: '',
     },
   });
+
+  useEffect(() => {
+    if (userProfile) {
+      form.reset({
+        displayName: userProfile.displayName ?? '',
+        email: userProfile.email ?? '',
+        phone: userProfile.phone ?? '',
+      });
+    }
+  }, [userProfile, form]);
 
 
   async function onSubmit(values: z.infer<typeof profileSchema>) {
@@ -56,7 +67,6 @@ export function ProfileForm() {
     setLoading(true);
 
     try {
-      // Update Firestore document - this is the only call needed.
       await updateUserProfile(user.uid, {
         displayName: values.displayName,
         phone: values.phone,
