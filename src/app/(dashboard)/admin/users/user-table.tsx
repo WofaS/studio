@@ -41,6 +41,19 @@ export function UserManagementTable({ users: initialUsers }: UserManagementTable
         return;
     }
 
+    // Prevent an admin from demoting themselves if they are the only admin
+    const adminCount = users.filter(u => u.role === 'Admin').length;
+    const targetUser = users.find(u => u.uid === userId);
+    if (adminCount <= 1 && targetUser?.role === 'Admin' && newRole !== 'Admin') {
+         toast({
+            variant: "destructive",
+            title: "Cannot demote the last admin",
+            description: "The platform must have at least one administrator.",
+        });
+        return;
+    }
+
+
     setLoadingStates(prev => ({ ...prev, [userId]: true }));
     try {
         const response = await fetch('/api/set-role', {
@@ -86,28 +99,27 @@ export function UserManagementTable({ users: initialUsers }: UserManagementTable
         </TableRow>
       </TableHeader>
       <TableBody>
-        {users.map((user) => (
-          <TableRow key={user.uid}>
+        {users.map((u) => (
+          <TableRow key={u.uid}>
             <TableCell>
               <div className="flex items-center gap-3">
                 <Avatar className="h-9 w-9">
-                  <AvatarImage src={user.photoURL ?? `https://i.pravatar.cc/40?u=${user.uid}`} alt={user.displayName ?? 'User'} />
-                  <AvatarFallback>{user.displayName?.[0].toUpperCase()}</AvatarFallback>
+                  <AvatarImage src={u.photoURL ?? `https://i.pravatar.cc/40?u=${u.uid}`} alt={u.displayName ?? 'User'} />
+                  <AvatarFallback>{u.displayName?.[0].toUpperCase()}</AvatarFallback>
                 </Avatar>
-                <span className="font-medium">{user.displayName}</span>
+                <span className="font-medium">{u.displayName}</span>
               </div>
             </TableCell>
-            <TableCell>{user.email}</TableCell>
-            <TableCell>{user.phone || 'N/A'}</TableCell>
+            <TableCell>{u.email}</TableCell>
+            <TableCell>{u.phone || 'N/A'}</TableCell>
             <TableCell>
                 <div className="flex items-center gap-2">
-                    {loadingStates[user.uid] ? (
+                    {loadingStates[u.uid] ? (
                         <Loader2 className="h-5 w-5 animate-spin" />
                     ) : (
                         <Select
-                            value={user.role}
-                            onValueChange={(newRole: 'Shopper' | 'Agent' | 'Admin') => handleRoleChange(user.uid, newRole)}
-                            disabled={user.uid === this.user?.uid}
+                            value={u.role}
+                            onValueChange={(newRole: 'Shopper' | 'Agent' | 'Admin') => handleRoleChange(u.uid, newRole)}
                         >
                             <SelectTrigger className="w-[180px]">
                             <SelectValue placeholder="Select role" />
