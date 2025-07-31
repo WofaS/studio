@@ -1,0 +1,35 @@
+import { UserManagementTable } from './user-table';
+import { getUsers } from '@/lib/firebase/firestore';
+import type { UserProfile } from '@/hooks/use-auth';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Suspense } from 'react';
+
+async function UserTable() {
+    const users = await getUsers();
+    return <UserManagementTable users={users as UserProfile[]} />;
+}
+
+
+export default function ManageUsersPage() {
+  return (
+     <Card>
+      <CardHeader>
+        <CardTitle>User Management</CardTitle>
+        <CardDescription>
+          View and manage user roles across the platform.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Suspense fallback={<div className="text-center p-8">Loading users...</div>}>
+            <UserTable />
+        </Suspense>
+      </CardContent>
+    </Card>
+  );
+}
