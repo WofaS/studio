@@ -27,7 +27,7 @@ import { useToast } from '@/hooks/use-toast';
 import { updateUserProfile } from '@/lib/firebase/firestore';
 import { updateProfile } from 'firebase/auth';
 import { auth } from '@/lib/firebase/auth';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
 
 const profileSchema = z.object({
@@ -46,11 +46,22 @@ export function ProfileForm() {
   const form = useForm<z.infer<typeof profileSchema>>({
     resolver: zodResolver(profileSchema),
     defaultValues: {
-      displayName: userProfile?.displayName ?? '',
-      email: userProfile?.email ?? '',
-      phone: userProfile?.phone ?? '',
+      displayName: '',
+      email: '',
+      phone: '',
     },
   });
+  
+  useEffect(() => {
+    if (userProfile) {
+      form.reset({
+        displayName: userProfile.displayName ?? '',
+        email: userProfile.email ?? '',
+        phone: userProfile.phone ?? '',
+      });
+    }
+  }, [userProfile, form]);
+
 
   async function onSubmit(values: z.infer<typeof profileSchema>) {
     if (!user) return;
