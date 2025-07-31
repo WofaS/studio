@@ -3,7 +3,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { getAuth } from "firebase/auth";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { DiBuyLogo } from "@/components/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2 } from "lucide-react";
+import { auth } from "@/lib/firebase/auth";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -46,7 +46,6 @@ export default function LoginPage() {
     setGoogleLoading(true);
     setError('');
     try {
-        const auth = getAuth();
         auth.useDeviceLanguage();
         await loginWithGoogle();
         router.push('/shopper');

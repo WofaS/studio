@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { getAuth } from "firebase/auth";
+import { auth } from "@/lib/firebase/auth";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -48,7 +48,6 @@ export default function SignupPage() {
     setGoogleLoading(true);
     setError('');
     try {
-        const auth = getAuth();
         auth.useDeviceLanguage();
         await loginWithGoogle();
         router.push('/shopper');
