@@ -45,22 +45,12 @@ export function ProfileForm() {
 
   const form = useForm<z.infer<typeof profileSchema>>({
     resolver: zodResolver(profileSchema),
-    defaultValues: {
-      displayName: '',
-      email: '',
-      phone: '',
+    values: {
+      displayName: userProfile?.displayName ?? '',
+      email: userProfile?.email ?? '',
+      phone: userProfile?.phone ?? '',
     },
   });
-  
-  useEffect(() => {
-    if (userProfile) {
-      form.reset({
-        displayName: userProfile.displayName ?? '',
-        email: userProfile.email ?? '',
-        phone: userProfile.phone ?? '',
-      });
-    }
-  }, [userProfile, form]);
 
 
   async function onSubmit(values: z.infer<typeof profileSchema>) {
