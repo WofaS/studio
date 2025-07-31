@@ -14,7 +14,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import type { Transaction } from '@/lib/data';
+import type { Transaction } from '@/lib/types';
 
 type TransactionListProps = {
   title: string;
@@ -34,6 +34,11 @@ export function TransactionList({
         <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent>
+        {transactions.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+                No transactions to display.
+            </div>
+        ) : (
         <Table>
           <TableHeader>
             <TableRow>
@@ -70,6 +75,7 @@ export function TransactionList({
             ))}
           </TableBody>
         </Table>
+        )}
       </CardContent>
     </Card>
   );

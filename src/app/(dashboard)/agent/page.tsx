@@ -1,3 +1,4 @@
+'use client';
 import {
   Card,
   CardContent,
@@ -7,11 +8,16 @@ import {
 } from '@/components/ui/card';
 import { TransactionList } from '@/components/transaction-list';
 import { Briefcase, Repeat, CheckCircle, Clock } from 'lucide-react';
-import { transactions } from '@/lib/data';
+import type { Transaction } from '@/lib/types';
+import { useAuth } from '@/hooks/use-auth';
+
+// NOTE: This will be replaced with actual data fetching from Firestore.
+const agentTransactions: Transaction[] = [];
 
 export default function AgentDashboard() {
-  const agentName = 'Bob Williams';
-  const agentTransactions = transactions.filter((t) => t.agent === agentName);
+  const { user } = useAuth();
+  const agentName = user?.displayName || 'Agent';
+
   const jobsInProgress = agentTransactions.filter(
     (t) => t.status === 'In Progress'
   ).length;
@@ -30,7 +36,7 @@ export default function AgentDashboard() {
             <Briefcase className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">12</div>
+            <div className="text-2xl font-bold">0</div>
             <p className="text-xs text-muted-foreground">
               New opportunities waiting
             </p>

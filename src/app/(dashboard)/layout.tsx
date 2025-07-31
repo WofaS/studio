@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -30,7 +30,6 @@ import {
   LayoutDashboard,
   LogOut,
   MessageSquare,
-  Repeat,
   Bot,
   ShoppingCart,
   Ticket,
@@ -38,8 +37,11 @@ import {
   Briefcase,
   Moon,
   Sun,
+  Repeat,
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
+import { useAuth } from '@/hooks/use-auth';
+import { Skeleton } from '@/components/ui/skeleton';
 
 type NavItem = {
   href: string;
@@ -102,9 +104,32 @@ function ThemeToggle() {
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, loading, logout } = useAuth();
+
   const role = getRoleFromPath(pathname);
   const currentNavItems = navItems[role];
   const pageTitle = getPageTitle(pathname, role);
+
+  React.useEffect(() => {
+    if (!loading && !user) {
+      router.push('/login');
+    }
+  }, [user, loading, router]);
+
+
+  if (loading || !user) {
+    return (
+        <div className="flex items-center justify-center min-h-screen">
+            <Skeleton className="w-full h-full" />
+        </div>
+    )
+  }
+
+  const handleLogout = async () => {
+    await logout();
+    router.push('/login');
+  }
 
   return (
     <SidebarProvider>
@@ -151,12 +176,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </SidebarMenu>
         </SidebarContent>
         <SidebarFooter>
-             <Link href="/" passHref>
-                <SidebarMenuButton tooltip={{ children: "Log Out" }}>
-                    <LogOut />
-                    <span>Log Out</span>
-                </SidebarMenuButton>
-             </Link>
+             <SidebarMenuButton onClick={handleLogout} tooltip={{ children: "Log Out" }}>
+                <LogOut />
+                <span>Log Out</span>
+            </SidebarMenuButton>
         </SidebarFooter>
       </Sidebar>
       <SidebarInset>
@@ -171,22 +194,22 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   <DropdownMenuTrigger asChild>
                     <Button variant="ghost" className="relative h-8 w-8 rounded-full">
                       <Avatar className="h-8 w-8">
-                        <AvatarImage src="https://i.pravatar.cc/40?u=1" alt="User" />
-                        <AvatarFallback>U</AvatarFallback>
+                        <AvatarImage src={user.photoURL ?? `https://i.pravatar.cc/40?u=${user.uid}`} alt={user.displayName ?? 'User'} />
+                        <AvatarFallback>{user.email?.[0].toUpperCase()}</AvatarFallback>
                       </Avatar>
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent className="w-56" align="end" forceMount>
                     <DropdownMenuLabel className="font-normal">
                       <div className="flex flex-col space-y-1">
-                        <p className="text-sm font-medium leading-none">Shopper</p>
+                        <p className="text-sm font-medium leading-none">{user.displayName ?? 'User'}</p>
                         <p className="text-xs leading-none text-muted-foreground">
-                          shopper@example.com
+                          {user.email}
                         </p>
                       </div>
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem>
+                    <DropdownMenuItem onClick={handleLogout}>
                       <LogOut className="mr-2 h-4 w-4" />
                       <span>Log out</span>
                     </DropdownMenuItem>

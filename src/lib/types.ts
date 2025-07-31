@@ -8,8 +8,6 @@ export type Transaction = {
   date: string;
 };
 
-export const transactions: Transaction[] = [];
-
 export type User = {
     id: string;
     name: string;
@@ -19,8 +17,6 @@ export type User = {
     avatar: string;
 };
 
-export const users: User[] = [];
-
 export type Ticket = {
     id: string;
     subject: string;
@@ -29,8 +25,6 @@ export type Ticket = {
     lastUpdate: string;
 }
 
-export const tickets: Ticket[] = [];
-
 export type ChatMessage = {
     name: string;
     message: string;
@@ -38,5 +32,3 @@ export type ChatMessage = {
     isSender: boolean;
     avatar: string;
 }
-
-export const chatMessages: ChatMessage[] = []

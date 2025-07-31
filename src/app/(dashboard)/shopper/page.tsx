@@ -1,3 +1,4 @@
+'use client';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -9,13 +10,16 @@ import {
 import { TransactionList } from '@/components/transaction-list';
 import { ChatInterface } from '@/components/chat-interface';
 import { PlusCircle } from 'lucide-react';
-import { transactions } from '@/lib/data';
+import type { Transaction } from '@/lib/types';
+import { useAuth } from '@/hooks/use-auth';
+
+// NOTE: This will be replaced with actual data fetching from Firestore.
+const shopperTransactions: Transaction[] = [];
 
 export default function ShopperDashboard() {
-  const shopperName = 'Alice Johnson';
-  const shopperTransactions = transactions.filter(
-    (t) => t.shopper === shopperName
-  );
+  const { user } = useAuth();
+  const shopperName = user?.displayName || 'Shopper';
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <div className="lg:col-span-2 space-y-6">
