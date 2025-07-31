@@ -92,6 +92,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true);
 
   const handleAuthChange = useCallback(async (userAuth: User | null) => {
+    setLoading(true);
     if (userAuth) {
       // Force refresh the token to get the latest custom claims
       const tokenResult = await userAuth.getIdTokenResult(true);
@@ -134,13 +135,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     await updateProfile(user, { displayName: name });
     // IMPORTANT: Create profile *before* setting role to avoid race conditions
     await createUserProfileDocument(user, { role, phone });
-    // After creating the user, we set their role via the API route
-    // The current user making the signup request is themselves, so no admin is needed yet.
-    await fetch('/api/set-role', {
+    
+    // For a new signup, the user sets their own role.
+    const response = await fetch('/api/set-role', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ uid: user.uid, newRole: role, currentUserId: user.uid }),
     });
+
+    if (!response.ok) {
+        const errorData = await response.json();
+        // Clean up created user if role setting fails
+        await user.delete();
+        throw new Error(errorData.error || 'Failed to set user role during signup.');
+    }
 
     await handleAuthChange(user); // Re-run auth change logic
     return userCredential;
@@ -155,6 +163,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }
 
   const loginWithGoogle = async (): Promise<UserProfile> => {
+    auth.useDeviceLanguage();
     const provider = new GoogleAuthProvider();
     const userCredential = await signInWithPopup(auth, provider);
     const { user } = userCredential;
@@ -164,6 +173,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     if (!snapshot.exists()) {
         await createUserProfileDocument(user, { role: 'Shopper' });
+        // Set the role for the new Google user
         await fetch('/api/set-role', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -175,7 +185,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     
     await handleAuthChange(user);
     const updatedProfile = await fetchUserProfile(user);
-    return { ...updatedProfile, role };
+    const tokenResult = await user.getIdTokenResult(true);
+    return { ...updatedProfile, role: (tokenResult.claims.role || role) as 'Shopper' | 'Agent' | 'Admin' };
   }
 
   const value = {
