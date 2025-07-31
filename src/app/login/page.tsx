@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
+import { getAuth } from "firebase/auth";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -25,6 +26,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,15 +43,18 @@ export default function LoginPage() {
   }
 
   const handleGoogleLogin = async () => {
-    setLoading(true);
+    setGoogleLoading(true);
     setError('');
     try {
+        const auth = getAuth();
+        auth.useDeviceLanguage();
         await loginWithGoogle();
         router.push('/shopper');
     } catch (err: any) {
+        console.error("Google Login Error:", err);
         setError(err.message || 'Failed to login with Google.');
     } finally {
-        setLoading(false);
+        setGoogleLoading(false);
     }
   }
 
@@ -95,12 +100,12 @@ export default function LoginPage() {
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
-            <Button type="submit" className="w-full" disabled={loading}>
+            <Button type="submit" className="w-full" disabled={loading || googleLoading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Login
             </Button>
-            <Button variant="outline" className="w-full" onClick={handleGoogleLogin} disabled={loading}>
-                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            <Button variant="outline" className="w-full" onClick={handleGoogleLogin} disabled={loading || googleLoading}>
+                 {googleLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Login with Google
             </Button>
           </form>
