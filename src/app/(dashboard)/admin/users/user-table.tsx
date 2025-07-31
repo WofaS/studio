@@ -107,7 +107,7 @@ export function UserManagementTable({ users: initialUsers }: UserManagementTable
                         <Select
                             value={user.role}
                             onValueChange={(newRole: 'Shopper' | 'Agent' | 'Admin') => handleRoleChange(user.uid, newRole)}
-                            disabled={user.uid === 'ADMIN_UID_PLACEHOLDER'} // Optional: Prevent admin from changing their own role
+                            disabled={user.uid === this.user?.uid}
                         >
                             <SelectTrigger className="w-[180px]">
                             <SelectValue placeholder="Select role" />
