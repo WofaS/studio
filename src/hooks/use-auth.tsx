@@ -16,7 +16,6 @@ import {
   sendPasswordResetEmail,
   GoogleAuthProvider,
   signInWithPopup,
-  UserCredential
 } from 'firebase/auth';
 import { auth } from '@/lib/firebase/auth';
 import { db } from '@/lib/firebase/firestore';
@@ -49,25 +48,22 @@ const createUserProfileDocument = async (user: User, additionalData: Partial<Use
     if (!user) return;
 
     const userRef = doc(db, 'users', user.uid);
-    const snapshot = await getDoc(userRef);
+    const { displayName, email, photoURL } = user;
+    const createdAt = new Date();
 
-    if (!snapshot.exists()) {
-        const { displayName, email, photoURL } = user;
-        const createdAt = new Date();
-
-        try {
-            await setDoc(userRef, {
-                displayName,
-                email,
-                photoURL,
-                createdAt,
-                ...additionalData,
-            });
-        } catch (error) {
-            console.error("Error creating user profile", error);
-        }
+    try {
+        // We use setDoc here to either create a new document or overwrite an existing one.
+        // This is useful for Google Sign-in where the user might already exist.
+        await setDoc(userRef, {
+            displayName,
+            email,
+            photoURL,
+            createdAt,
+            ...additionalData,
+        }, { merge: true }); // Merge true prevents overwriting fields if they exist
+    } catch (error) {
+        console.error("Error creating user profile", error);
     }
-    return userRef;
 }
 
 
@@ -83,6 +79,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         const snapshot = await getDoc(userRef);
         if (snapshot.exists()) {
           setUserProfile(snapshot.data() as UserProfile);
+        } else {
+           // If the user is authenticated but has no profile, create one.
+           // This can happen if they signed up but the profile creation failed.
+           // We'll default to 'Shopper' role here.
+           await createUserProfileDocument(userAuth, { role: 'Shopper' });
+           const newSnapshot = await getDoc(userRef);
+           if (newSnapshot.exists()){
+             setUserProfile(newSnapshot.data() as UserProfile);
+           }
         }
       } else {
         setUserProfile(null);
@@ -101,8 +106,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const userCredential = await createUserWithEmailAndPassword(auth, email, pass);
     const { user } = userCredential;
     await updateProfile(user, { displayName: name });
-    // Create a user profile document in Firestore with the selected role
     await createUserProfileDocument(user, { role });
+    // Manually set the user profile after signup to ensure it's available immediately
+    const userRef = doc(db, 'users', user.uid);
+    const snapshot = await getDoc(userRef);
+    if (snapshot.exists()) {
+      setUserProfile(snapshot.data() as UserProfile);
+    }
     return userCredential;
   };
 
@@ -114,21 +124,23 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return sendPasswordResetEmail(auth, email);
   }
 
-  const handleUserAuth = async (userCredential: UserCredential) => {
+  const loginWithGoogle = async () => {
+    const provider = new GoogleAuthProvider();
+    const userCredential = await signInWithPopup(auth, provider);
     const { user } = userCredential;
     const userRef = doc(db, 'users', user.uid);
     const snapshot = await getDoc(userRef);
 
-    // If it's a new user (no document in Firestore), create one.
+    // If it's a new user (no document in Firestore), create one with Shopper role.
     if (!snapshot.exists()) {
         await createUserProfileDocument(user, { role: 'Shopper' });
     }
-  }
+    // Manually set the user profile after google login to ensure it's available immediately
+    const updatedSnapshot = await getDoc(userRef);
+     if (updatedSnapshot.exists()) {
+      setUserProfile(updatedSnapshot.data() as UserProfile);
+    }
 
-  const loginWithGoogle = async () => {
-    const provider = new GoogleAuthProvider();
-    const userCredential = await signInWithPopup(auth, provider);
-    await handleUserAuth(userCredential); // Handle profile creation
     return userCredential;
   }
 
