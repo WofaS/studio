@@ -5,6 +5,7 @@ import {
   useState,
   useEffect,
   ReactNode,
+  useCallback,
 } from 'react';
 import {
   onAuthStateChanged,
@@ -53,6 +54,7 @@ const createUserProfileDocument = async (user: User, additionalData: Partial<Use
     const createdAt = new Date();
 
     const dataToSet = {
+        uid: user.uid,
         displayName,
         email,
         photoURL,
@@ -89,35 +91,58 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (userAuth) => {
-      if (userAuth) {
-        const profile = await fetchUserProfile(userAuth);
-        setUserProfile(profile);
-      } else {
-        setUserProfile(null);
-      }
+  const handleAuthChange = useCallback(async (userAuth: User | null) => {
+    if (userAuth) {
+      // Force refresh the token to get the latest custom claims
+      const tokenResult = await userAuth.getIdTokenResult(true);
+      const role = (tokenResult.claims.role || 'Shopper') as 'Shopper' | 'Agent' | 'Admin';
+      
+      const dbProfile = await fetchUserProfile(userAuth);
+      
+      const profile: UserProfile = { ...dbProfile, role };
+
+      setUserProfile(profile);
       setUser(userAuth);
-      setLoading(false);
-    });
-    return () => unsubscribe();
+    } else {
+      setUserProfile(null);
+      setUser(null);
+    }
+    setLoading(false);
   }, []);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, handleAuthChange);
+    return () => unsubscribe();
+  }, [handleAuthChange]);
 
   const login = async (email: string, pass: string): Promise<UserProfile> => {
     const userCredential = await signInWithEmailAndPassword(auth, email, pass);
-    const profile = await fetchUserProfile(userCredential.user);
-    setUserProfile(profile);
-    return profile;
+    await handleAuthChange(userCredential.user); // Re-run auth change logic
+    
+    // We need to fetch the profile again after handleAuthChange updates it
+    const updatedProfile = await fetchUserProfile(userCredential.user);
+    const tokenResult = await userCredential.user.getIdTokenResult(true);
+    return {
+      ...updatedProfile,
+      role: (tokenResult.claims.role || 'Shopper') as 'Shopper' | 'Agent' | 'Admin',
+    };
   };
 
   const signup = async (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone: string = '') => {
     const userCredential = await createUserWithEmailAndPassword(auth, email, pass);
     const { user } = userCredential;
     await updateProfile(user, { displayName: name });
+    // IMPORTANT: Create profile *before* setting role to avoid race conditions
     await createUserProfileDocument(user, { role, phone });
-    // Manually set the user profile after signup to ensure it's available immediately
-    const profile = await fetchUserProfile(user);
-    setUserProfile(profile);
+    // After creating the user, we set their role via the API route
+    // The current user making the signup request is themselves, so no admin is needed yet.
+    await fetch('/api/set-role', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ uid: user.uid, newRole: role, currentUserId: user.uid }),
+    });
+
+    await handleAuthChange(user); // Re-run auth change logic
     return userCredential;
   };
 
@@ -135,15 +160,22 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const { user } = userCredential;
     const userRef = doc(db, 'users', user.uid);
     const snapshot = await getDoc(userRef);
+    let role: 'Shopper' | 'Agent' | 'Admin' = 'Shopper';
 
-    // If it's a new user (no document in Firestore), create one with Shopper role.
     if (!snapshot.exists()) {
         await createUserProfileDocument(user, { role: 'Shopper' });
+        await fetch('/api/set-role', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ uid: user.uid, newRole: 'Shopper', currentUserId: user.uid }),
+        });
+    } else {
+        role = snapshot.data().role;
     }
     
-    const profile = await fetchUserProfile(user);
-    setUserProfile(profile);
-    return profile;
+    await handleAuthChange(user);
+    const updatedProfile = await fetchUserProfile(user);
+    return { ...updatedProfile, role };
   }
 
   const value = {

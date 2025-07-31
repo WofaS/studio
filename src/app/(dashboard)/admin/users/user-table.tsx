@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import type { UserProfile } from '@/hooks/use-auth';
+import { useAuth } from '@/hooks/use-auth';
 import {
   Table,
   TableBody,
@@ -17,8 +18,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
-import { updateUserRole } from '@/lib/firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2 } from 'lucide-react';
 
@@ -28,28 +27,48 @@ type UserManagementTableProps = {
 
 export function UserManagementTable({ users: initialUsers }: UserManagementTableProps) {
   const { toast } = useToast();
+  const { user } = useAuth(); // Get the current admin user
   const [users, setUsers] = useState(initialUsers);
   const [loadingStates, setLoadingStates] = useState<Record<string, boolean>>({});
 
   const handleRoleChange = async (userId: string, newRole: 'Shopper' | 'Agent' | 'Admin') => {
+    if (!user) {
+        toast({
+            variant: "destructive",
+            title: "Authentication Error",
+            description: "You must be logged in to change roles.",
+        });
+        return;
+    }
+
     setLoadingStates(prev => ({ ...prev, [userId]: true }));
     try {
-      await updateUserRole(userId, newRole);
+        const response = await fetch('/api/set-role', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ uid: userId, newRole, currentUserId: user.uid }),
+        });
+
+        if (!response.ok) {
+            const errorData = await response.json();
+            throw new Error(errorData.error || 'Failed to update role.');
+        }
+
       setUsers(prevUsers =>
-        prevUsers.map(user =>
-          user.uid === userId ? { ...user, role: newRole } : user
+        prevUsers.map(u =>
+          u.uid === userId ? { ...u, role: newRole } : u
         )
       );
       toast({
         title: 'Success!',
-        description: "User role has been updated.",
+        description: `User role has been updated to ${newRole}. The user may need to log out and log back in to see the change.`,
       });
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to update role:', error);
       toast({
         variant: "destructive",
         title: "Error updating role",
-        description: "An unexpected error occurred. Please try again.",
+        description: error.message || "An unexpected error occurred. Please try again.",
       })
     } finally {
       setLoadingStates(prev => ({ ...prev, [userId]: false }));
@@ -88,6 +107,7 @@ export function UserManagementTable({ users: initialUsers }: UserManagementTable
                         <Select
                             value={user.role}
                             onValueChange={(newRole: 'Shopper' | 'Agent' | 'Admin') => handleRoleChange(user.uid, newRole)}
+                            disabled={user.uid === 'ADMIN_UID_PLACEHOLDER'} // Optional: Prevent admin from changing their own role
                         >
                             <SelectTrigger className="w-[180px]">
                             <SelectValue placeholder="Select role" />

@@ -14,7 +14,8 @@ export async function getUsers() {
     return userList;
 }
 
-// Function to update a user's role
+// THIS FUNCTION IS NOW DEPRECATED AND HANDLED BY THE /api/set-role ENDPOINT
+// It is kept here to avoid breaking other parts of the app that might still reference it.
 export async function updateUserRole(uid: string, role: 'Shopper' | 'Agent' | 'Admin') {
     const userRef = doc(db, 'users', uid);
     await updateDoc(userRef, {
