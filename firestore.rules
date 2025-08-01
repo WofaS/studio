@@ -4,36 +4,44 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function isAdmin() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
+    }
+
     match /users/{userId} {
-      allow read;
-      allow write: if request.auth.uid == userId || request.auth.token.role == 'Admin';
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == userId;
     }
 
     match /lists/{listId} {
-      allow read;
-      allow create: if request.auth.uid == request.resource.data.shopperId;
-      allow update: if request.auth.token.role == 'Admin' ||
-                      (request.auth.uid == resource.data.shopperId && resource.data.status == 'Pending') ||
-                      (request.auth.token.role == 'Agent' && resource.data.status == 'Pending' && request.resource.data.agentId == request.auth.uid) ||
-                      (request.auth.uid == resource.data.agentId);
-      allow delete: if request.auth.uid == resource.data.shopperId;
-    }
-
-    match /chats/{listId}/{messageId} {
-      allow read, write: if get(/databases/$(database)/documents/lists/$(listId)).data.agentId != null && (request.auth.uid == get(/databases/$(database)/documents/lists/$(listId)).data.shopperId ||
-                          request.auth.uid == get(/databases/$(database)/documents/lists/$(listId)).data.agentId);
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && request.resource.data.shopperId == request.auth.uid;
+      allow update: if request.auth != null && (
+        isAdmin() ||
+        (request.resource.data.status == 'Pending' && request.auth.uid == resource.data.shopperId) || // Shopper can edit/cancel a pending list
+        (resource.data.status == 'Pending' && request.resource.data.agentId == request.auth.uid) || // Agent can accept a pending list
+        (resource.data.agentId == request.auth.uid) // Assigned agent can update status
+      );
+      allow delete: if request.auth != null && (isAdmin() || request.auth.uid == resource.data.shopperId);
     }
     
+    match /chats/{listId}/{messageId} {
+    	allow read, write: if request.auth != null && (
+      	get(/databases/$(database)/documents/lists/$(listId)).data.shopperId == request.auth.uid ||
+        get(/databases/$(database)/documents/lists/$(listId)).data.agentId == request.auth.uid ||
+        isAdmin()
+      );
+    }
+
     match /tickets/{ticketId} {
-      allow get: if request.auth.uid == resource.data.userId || request.auth.token.role == 'Admin';
-      allow list: if request.auth.token.role == 'Admin' || request.query.where.userId == request.auth.uid;
-      allow create: if request.auth.uid == request.resource.data.userId;
-      allow update: if request.auth.token.role == 'Admin' || request.auth.uid == resource.data.userId;
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+      allow read: if request.auth != null && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow update: if request.auth != null && (isAdmin() || request.auth.uid == resource.data.userId);
+      allow delete: if false;
     }
     
     match /notifications/{notificationId} {
-        allow create: if request.auth != null;
-        allow read, update: if request.auth.uid == resource.data.recipientId;
+      allow read, write, delete: if request.auth != null && (isAdmin() || request.auth.uid == resource.data.recipientId);
     }
   }
 }
