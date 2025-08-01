@@ -93,12 +93,16 @@ export default function ManageTicketsPage() {
       return Promise.reject(new Error('User not authenticated'));
     }
     try {
-      await addTicketResponse(ticketId, {
-        senderId: user.uid,
-        senderName: user.displayName || 'Admin',
-        senderRole: userProfile.role,
-        message: replyText,
-      }, files);
+      await addTicketResponse(
+        ticketId,
+        {
+            senderId: user.uid,
+            senderName: user.displayName || 'Admin',
+            senderRole: userProfile.role,
+        },
+        replyText,
+        files
+      );
       toast({ title: 'Reply sent!' });
     } catch (error: any) {
       console.error('Error sending reply:', error);
