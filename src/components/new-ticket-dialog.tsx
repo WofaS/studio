@@ -65,6 +65,8 @@ export function NewTicketDialog({
   const { toast } = useToast();
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
+  const [popoverOpen, setPopoverOpen] = useState(false);
+
 
   const form = useForm<z.infer<typeof ticketSchema>>({
     resolver: zodResolver(ticketSchema),
@@ -138,7 +140,7 @@ export function NewTicketDialog({
                   render={({ field }) => (
                     <FormItem className="flex flex-col">
                       <FormLabel>Subject</FormLabel>
-                      <Popover>
+                      <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
                         <PopoverTrigger asChild>
                           <FormControl>
                             <Button
@@ -174,11 +176,12 @@ export function NewTicketDialog({
                                 <CommandGroup>
                                 {suggestedSubjects.map((s) => (
                                     <CommandItem
-                                    value={s.label}
-                                    key={s.value}
-                                    onSelect={() => {
-                                        form.setValue("subject", s.value)
-                                    }}
+                                        value={s.label}
+                                        key={s.value}
+                                        onSelect={() => {
+                                            form.setValue("subject", s.value);
+                                            setPopoverOpen(false);
+                                        }}
                                     >
                                     <Check
                                         className={cn(
