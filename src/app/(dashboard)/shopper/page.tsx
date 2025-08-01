@@ -44,14 +44,17 @@ export default function ShopperDashboard() {
         
         setShoppingLists(sortedLists);
 
-        if (!activeList || !sortedLists.find(l => l.id === activeList.id)) {
-            const firstActive = sortedLists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled');
-            if (firstActive) {
-                setActiveList(firstActive);
-            } else if (activeList) {
-                setActiveList(null);
-            }
+        // This logic ensures an active chat is selected automatically
+        const currentActiveListStillExists = sortedLists.some(l => l.id === activeList?.id);
+        if (activeList && currentActiveListStillExists) {
+           // If the active list is still there, keep it, but update its data
+           setActiveList(sortedLists.find(l => l.id === activeList.id) || null);
+        } else {
+           // Otherwise, find the first available active list to show in the chat
+           const firstActive = sortedLists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled');
+           setActiveList(firstActive || null);
         }
+
         setLoading(false);
       }, (err) => {
         console.error("Error fetching shopping lists:", err);
@@ -68,16 +71,18 @@ export default function ShopperDashboard() {
     } else {
         setLoading(false);
     }
-  }, [user, toast, activeList]);
+  // We remove activeList from dependencies to avoid re-running this on every selection,
+  // letting the onSelectList handler manage changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, toast]);
 
 
   const handleDialogSuccess = (list: ShoppingList) => {
+    // Realtime listener will handle the update, but we can optimistically add it
     const listExists = shoppingLists.some(l => l.id === list.id);
     if (listExists) {
-      // It's an update
       setShoppingLists(prevLists => prevLists.map(l => l.id === list.id ? list : l));
     } else {
-      // It's a new list
       setShoppingLists(prevLists => [list, ...prevLists]);
     }
   };
@@ -96,9 +101,6 @@ export default function ShopperDashboard() {
     try {
       await deleteShoppingList(listId);
       // The real-time listener will update the list automatically.
-      if (activeList?.id === listId) {
-        setActiveList(null);
-      }
       toast({
         title: 'List Deleted',
         description: 'Your shopping list has been successfully deleted.',
