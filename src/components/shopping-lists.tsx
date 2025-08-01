@@ -167,9 +167,9 @@ export function ShoppingLists({
                             onClick={() => handleTriggerClick(list)}
                         >
                             <div className="flex justify-between w-full items-center">
-                                <div className="flex-1 text-left">
+                                <div className={cn("flex-1 text-left", list.status === 'Cancelled' && 'text-muted-foreground line-through')}>
                                     <p className="font-semibold">{list.listName}</p>
-                                    <p className="text-sm text-muted-foreground">{list.items.length} items &bull; Budget: GH₵{list.budget.toFixed(2)}</p>
+                                    <p className="text-sm">{list.items.length} items &bull; Budget: GH₵{list.budget.toFixed(2)}</p>
                                 </div>
                             </div>
                         </AccordionTrigger>
