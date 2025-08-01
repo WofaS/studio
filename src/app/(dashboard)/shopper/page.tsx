@@ -110,15 +110,12 @@ export default function ShopperDashboard() {
         return () => unsubscribe();
       };
       
-      const unsubscribe = handleAuthChange(user);
-      return () => {
-          if (unsubscribe) unsubscribe();
-      };
+      handleAuthChange(user);
 
     } else {
         setLoading(false);
     }
-  }, [user, toast, activeList]);
+  }, [user, toast]); // Removed activeList from dependency array
 
 
   const handleDialogSuccess = (list: ShoppingList) => {

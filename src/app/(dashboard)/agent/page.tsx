@@ -92,6 +92,7 @@ export default function AgentDashboard() {
   const [agentLists, setAgentLists] = useState<ShoppingList[]>([]);
   const [availableJobsCount, setAvailableJobsCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   
 
   useEffect(() => {
@@ -103,9 +104,11 @@ export default function AgentDashboard() {
         (lists) => {
           setAgentLists(lists);
           if (loading) setLoading(false);
+          setError(null);
         },
         (error) => {
           console.error("Error fetching agent lists:", error);
+          setError("Could not fetch your assigned jobs.");
           toast({ variant: 'destructive', title: 'Error fetching your jobs' });
           if (loading) setLoading(false);
         }
@@ -131,7 +134,7 @@ export default function AgentDashboard() {
     } else {
         setLoading(false);
     }
-  }, [user, userProfile?.verified, toast, loading]);
+  }, [user, userProfile?.verified, toast]);
 
 
   if (loading) {
@@ -212,13 +215,20 @@ export default function AgentDashboard() {
           </CardContent>
         </Card>
       </div>
-      <ShoppingLists
-        title="My Recent Jobs"
-        description="Here are the most recent jobs you've handled."
-        lists={agentLists}
-        onEdit={() => {}}
-        onDelete={() => {}}
-      />
+       {error ? (
+        <Alert variant="destructive">
+            <AlertTitle>Error Loading Jobs</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+        </Alert>
+       ) : (
+          <ShoppingLists
+            title="My Recent Jobs"
+            description="Here are the most recent jobs you've handled."
+            lists={agentLists}
+            onEdit={() => {}}
+            onDelete={() => {}}
+          />
+       )}
     </div>
   );
 }

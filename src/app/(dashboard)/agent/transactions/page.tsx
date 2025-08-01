@@ -8,23 +8,30 @@ import { getShoppingListsForAgent } from '@/lib/firebase/firestore';
 import { ShoppingLists } from '@/components/shopping-lists';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Card, CardHeader, CardContent } from '@/components/ui/card';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+
 
 export default function AgentTransactionsPage() {
     const { user } = useAuth();
     const { toast } = useToast();
     const [lists, setLists] = useState<ShoppingList[]>([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         if (user) {
+            setLoading(true);
             const unsubscribe = getShoppingListsForAgent(
                 user.uid,
                 (agentLists) => {
                     setLists(agentLists);
+                    setError(null);
                     setLoading(false);
                 },
-                (error) => {
-                    console.error("Error fetching agent transactions:", error);
+                (err) => {
+                    console.error("Error fetching agent transactions:", err);
+                    setError('Could not fetch your transactions.');
                     toast({
                         variant: 'destructive',
                         title: 'Error',
@@ -53,6 +60,15 @@ export default function AgentTransactionsPage() {
         )
     }
 
+    if (error) {
+        return (
+            <Alert variant="destructive">
+                <AlertTitle>Error Fetching Transactions</AlertTitle>
+                <AlertDescription>{error}</AlertDescription>
+            </Alert>
+        )
+    }
+
     return (
         <ShoppingLists
             title="My Transactions"
@@ -63,8 +79,3 @@ export default function AgentTransactionsPage() {
         />
     );
 }
-
-// Dummy Card components for skeleton loading state
-const Card = ({ children, className }: { children: React.ReactNode, className?: string }) => <div className={`border rounded-lg shadow-sm bg-card text-card-foreground ${className}`}>{children}</div>;
-const CardHeader = ({ children, className }: { children: React.ReactNode, className?: string }) => <div className={`p-6 ${className}`}>{children}</div>;
-const CardContent = ({ children, className }: { children: React.ReactNode, className?: string }) => <div className={`p-6 pt-0 ${className}`}>{children}</div>;

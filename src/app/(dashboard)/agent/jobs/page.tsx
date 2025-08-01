@@ -11,6 +11,8 @@ import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Briefcase, Loader2 } from 'lucide-react';
 import { format } from 'date-fns';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+
 
 function formatDate(timestamp: ShoppingList['createdAt']) {
     if (!timestamp) return 'N/A';
@@ -27,6 +29,7 @@ export default function AvailableJobsPage() {
     const [jobs, setJobs] = useState<ShoppingList[]>([]);
     const [loading, setLoading] = useState(true);
     const [acceptingId, setAcceptingId] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         if (!userProfile?.verified) {
@@ -37,10 +40,12 @@ export default function AvailableJobsPage() {
         const unsubscribe = getPendingShoppingLists(
             (pendingLists) => {
                 setJobs(pendingLists);
+                setError(null);
                 setLoading(false);
             },
-            (error) => {
-                console.error("Error fetching available jobs:", error);
+            (err) => {
+                console.error("Error fetching available jobs:", err);
+                setError('Could not fetch available jobs. Please check back later.');
                 toast({
                     variant: 'destructive',
                     title: 'Error',
@@ -98,6 +103,15 @@ export default function AvailableJobsPage() {
                 ))}
             </div>
         );
+    }
+    
+    if (error) {
+        return (
+            <Alert variant="destructive">
+                <AlertTitle>Error Fetching Jobs</AlertTitle>
+                <AlertDescription>{error}</AlertDescription>
+            </Alert>
+        )
     }
 
     if (!userProfile?.verified) {
