@@ -74,23 +74,22 @@ const navItems: Record<string, NavItem[]> = {
 };
 
 function getRole(userProfile: UserProfile | null): keyof typeof navItems {
-    if (!userProfile) return 'shopper';
-    switch(userProfile.role) {
-        case 'Admin': return 'admin';
-        case 'Agent': return 'agent';
-        case 'Shopper': return 'shopper';
-        default: return 'shopper';
-    }
+    if (!userProfile) return 'shopper'; // Default role
+    return userProfile.role.toLowerCase() as keyof typeof navItems;
 }
 
 
-function getPageTitle(pathname: string, role: string, userProfile: UserProfile | null): string {
+function getPageTitle(pathname: string): string {
     if (pathname.includes('/profile')) return 'My Profile';
 
-  const allNavItems = [...navItems.shopper, ...navItems.agent, ...navItems.admin];
+  // Flatten all possible nav items into a single array
+  const allNavItems = Object.values(navItems).flat();
   const item = allNavItems.find(it => it.href === pathname);
+
   if (item) return item.label;
 
+  // Fallback title
+  const role = pathname.split('/')[1] || '';
   const roleCapitalized = role.charAt(0).toUpperCase() + role.slice(1);
   return `${roleCapitalized} Dashboard`;
 }
@@ -117,27 +116,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const router = useRouter();
   const { user, userProfile, loading, logout } = useAuth();
 
-  const role = getRole(userProfile);
-  const currentNavItems = navItems[role] || navItems.shopper;
-  const pageTitle = getPageTitle(pathname, role, userProfile);
-
-  React.useEffect(() => {
-    if (!loading && !user) {
-      router.push('/login');
-    }
-  }, [user, loading, router]);
-
   // This hook ensures the user is on the correct dashboard for their role.
   React.useEffect(() => {
-    if (!loading && userProfile) {
-      const expectedPathPrefix = `/${userProfile.role.toLowerCase()}`;
-      // Allow access to sub-paths (e.g., /admin/users) and the shared profile page.
-      if (!pathname.startsWith(expectedPathPrefix) && pathname !== '/profile') {
+    if (loading || !userProfile) {
+        return; // Wait until loading is finished and profile is available
+    }
+    const expectedPathPrefix = `/${userProfile.role.toLowerCase()}`;
+    
+    // Allow access to the shared profile page, otherwise enforce role-based path
+    if (pathname !== '/profile' && !pathname.startsWith(expectedPathPrefix)) {
         router.push(expectedPathPrefix);
-      }
     }
   }, [userProfile, loading, pathname, router]);
-
 
   if (loading || !user || !userProfile) {
     return (
@@ -146,6 +136,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </div>
     )
   }
+  
+  const role = getRole(userProfile);
+  const currentNavItems = navItems[role] || navItems.shopper;
+  const pageTitle = getPageTitle(pathname);
+
 
   const handleLogout = async () => {
     await logout();
