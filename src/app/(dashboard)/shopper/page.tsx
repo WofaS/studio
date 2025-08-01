@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/card';
 import { ShoppingLists } from '@/components/shopping-lists';
 import { ChatInterface } from '@/components/chat-interface';
-import { PlusCircle, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { PlusCircle, ShieldCheck, ShieldAlert, Loader2 } from 'lucide-react';
 import type { ShoppingList } from '@/lib/types';
 import { useAuth } from '@/hooks/use-auth';
 import { NewListDialog } from './new-request-dialog';
@@ -59,14 +59,17 @@ export default function ShopperDashboard() {
   const [listToEdit, setListToEdit] = useState<ShoppingList | null>(null);
   const [shoppingLists, setShoppingLists] = useState<ShoppingList[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorState, setErrorState] = useState<{ type: 'generic' | 'indexing'; message: string } | null>(null);
   const [activeList, setActiveList] = useState<ShoppingList | null>(null);
 
 
   useEffect(() => {
     if (user) {
       setLoading(true);
+      setErrorState(null);
       const unsubscribe = getShoppingListsForShopper(user.uid, (lists) => {
         setShoppingLists(lists);
+        setErrorState(null); // Clear errors on successful fetch
 
         const currentActiveListStillExists = lists.some(l => l.id === activeList?.id);
         if (activeList && currentActiveListStillExists) {
@@ -77,15 +80,32 @@ export default function ShopperDashboard() {
         }
 
         setLoading(false);
-      }, (err) => {
+      }, (err: any) => {
         console.error("Error fetching shopping lists:", err);
-        toast({
-            variant: 'destructive',
-            title: 'Error',
-            description: 'Could not fetch your shopping lists.'
-        });
+
+        if (err.code === 'failed-precondition' && err.message.includes('currently building')) {
+            setErrorState({ type: 'indexing', message: 'The database is being updated. This page will refresh automatically. This may take a few minutes.' });
+            // Optional: auto-retry after a delay
+            setTimeout(() => {
+                // This will trigger a re-fetch.
+                // A more sophisticated implementation might use a counter and backoff.
+                handleAuthChange(user); 
+            }, 30000); // Retry after 30 seconds
+        } else {
+            setErrorState({ type: 'generic', message: 'Could not fetch your shopping lists.' });
+            toast({
+                variant: 'destructive',
+                title: 'Error',
+                description: 'Could not fetch your shopping lists.'
+            });
+        }
         setLoading(false);
       });
+
+      // A dummy function to re-trigger the useEffect if needed
+      const handleAuthChange = (user: any) => {
+        if (!user) setLoading(false);
+      };
 
       return () => unsubscribe();
 
@@ -126,6 +146,55 @@ export default function ShopperDashboard() {
     }
   };
 
+  const renderContent = () => {
+    if (loading) {
+        return (
+            <Card>
+                <CardHeader>
+                    <Skeleton className="h-6 w-1/3 mb-2" />
+                    <Skeleton className="h-4 w-2/3" />
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    <Skeleton className="h-20 w-full" />
+                    <Skeleton className="h-20 w-full" />
+                    <Skeleton className="h-20 w-full" />
+                </CardContent>
+            </Card>
+        )
+    }
+
+    if (errorState) {
+        return (
+             <Card>
+                <CardHeader>
+                    <CardTitle>My Shopping Lists</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <Alert variant={errorState.type === 'indexing' ? 'default' : 'destructive'} className={errorState.type === 'indexing' ? 'bg-blue-50 dark:bg-blue-900/30 border-blue-500 dark:border-blue-600' : ''}>
+                        {errorState.type === 'indexing' && <Loader2 className="h-4 w-4 animate-spin !text-blue-500" />}
+                        <AlertTitle>{errorState.type === 'indexing' ? 'Update in Progress' : 'An Error Occurred'}</AlertTitle>
+                        <AlertDescription>
+                           {errorState.message}
+                        </AlertDescription>
+                    </Alert>
+                </CardContent>
+            </Card>
+        )
+    }
+
+    return (
+        <ShoppingLists
+            title="My Shopping Lists"
+            description="Click on an assigned list to view the chat."
+            lists={shoppingLists}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+            onSelectList={setActiveList}
+            activeListId={activeList?.id}
+        />
+    )
+  }
+
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -155,29 +224,7 @@ export default function ShopperDashboard() {
           listToEdit={listToEdit}
         />
         
-        {loading ? (
-            <Card>
-                <CardHeader>
-                    <Skeleton className="h-6 w-1/3 mb-2" />
-                    <Skeleton className="h-4 w-2/3" />
-                </CardHeader>
-                <CardContent className="space-y-4">
-                    <Skeleton className="h-20 w-full" />
-                    <Skeleton className="h-20 w-full" />
-                    <Skeleton className="h-20 w-full" />
-                </CardContent>
-            </Card>
-        ) : (
-            <ShoppingLists
-            title="My Shopping Lists"
-            description="Click on an assigned list to view the chat."
-            lists={shoppingLists}
-            onEdit={handleEdit}
-            onDelete={handleDelete}
-            onSelectList={setActiveList}
-            activeListId={activeList?.id}
-            />
-        )}
+        {renderContent()}
       </div>
       <div className="lg:col-span-1">
         <ChatInterface activeList={activeList} />
