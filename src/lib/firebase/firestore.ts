@@ -1,8 +1,8 @@
 
 
-import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp, arrayUnion, runTransaction, getDoc } from "firebase/firestore";
+import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp, arrayUnion, runTransaction, getDoc, writeBatch } from "firebase/firestore";
 import { app } from "./config";
-import type { ShoppingList, SupportTicket, ChatMessage, UserProfile, TicketResponse } from "@/lib/types";
+import type { ShoppingList, SupportTicket, ChatMessage, UserProfile, TicketResponse, Notification } from "@/lib/types";
 import { uploadFile } from "./storage";
 
 const db = getFirestore(app);
@@ -235,10 +235,10 @@ export function getDisputedLists(
 // ===== SUPPORT TICKET FUNCTIONS =====
 
 export async function createSupportTicket(ticketData: Omit<SupportTicket, 'id' | 'createdAt' | 'responses' | 'mediaUrls'>, files: FileList | null) {
-    let mediaUrls: string[] = [];
+    const mediaUrls: string[] = [];
     if (files && files.length > 0) {
-        const uploadPromises = Array.from(files).map(file => uploadFile(file, `tickets/${ticketData.userId}`));
-        mediaUrls = await Promise.all(uploadPromises);
+       const uploadPromises = Array.from(files).map(file => uploadFile(file, `tickets/${ticketData.userId}`));
+       await Promise.all(uploadPromises).then(urls => mediaUrls.push(...urls));
     }
 
     const ticketsCol = collection(db, 'tickets');
@@ -248,6 +248,28 @@ export async function createSupportTicket(ticketData: Omit<SupportTicket, 'id' |
         responses: [],
         createdAt: serverTimestamp()
     });
+
+     // Notify all admins
+    const usersRef = collection(db, 'users');
+    const q = query(usersRef, where('role', '==', 'Admin'));
+    const adminSnapshot = await getDocs(q);
+    
+    if (!adminSnapshot.empty) {
+        const batch = writeBatch(db);
+        adminSnapshot.forEach(adminDoc => {
+            const notifRef = doc(collection(db, 'notifications'));
+            batch.set(notifRef, {
+                recipientId: adminDoc.id,
+                message: `New support ticket: "${ticketData.subject}"`,
+                link: `/admin/support`, // Could link to specific ticket later: ?ticketId=${docRef.id}
+                read: false,
+                createdAt: serverTimestamp(),
+            });
+        });
+        await batch.commit();
+    }
+
+
     return docRef.id;
 }
 
@@ -307,16 +329,17 @@ export async function updateTicketStatus(ticketId: string, status: SupportTicket
 
 export async function addTicketResponse(
     ticketId: string, 
-    responseData: { senderId: string; senderName: string; message: string; },
+    responseData: Omit<TicketResponse, 'createdAt' | 'mediaUrls'>,
     files: FileList | null
 ) {
-    let mediaUrls: string[] = [];
-    if (files && files.length > 0) {
+    const mediaUrls: string[] = [];
+     if (files && files.length > 0) {
        const uploadPromises = Array.from(files).map(file => uploadFile(file, `tickets/${ticketId}`));
-       mediaUrls = await Promise.all(uploadPromises);
+       await Promise.all(uploadPromises).then(urls => mediaUrls.push(...urls));
     }
 
     const ticketRef = doc(db, 'tickets', ticketId);
+    
     await updateDoc(ticketRef, {
         responses: arrayUnion({
             ...responseData,
@@ -324,6 +347,21 @@ export async function addTicketResponse(
             createdAt: Timestamp.now()
         })
     });
+    
+    // Notify the original ticket creator
+    const ticketDoc = await getDoc(ticketRef);
+    if(ticketDoc.exists()) {
+        const ticketData = ticketDoc.data() as SupportTicket;
+        const notifRef = doc(collection(db, 'notifications'));
+        await addDoc(collection(db, 'notifications'), {
+            recipientId: ticketData.userId,
+            message: `You have a new reply on your ticket: "${ticketData.subject}"`,
+            link: `/${responseData.senderRole === 'Admin' ? 'shopper' : 'admin'}/support`, // Adjust link based on role
+            read: false,
+            createdAt: serverTimestamp(),
+        });
+    }
+
 }
 
 
@@ -348,4 +386,54 @@ export async function sendChatMessage(listId: string, messageData: { text: strin
         ...messageData,
         timestamp: serverTimestamp(),
     });
+}
+
+// ===== NOTIFICATION FUNCTIONS =====
+
+export function getNotificationsForUser(
+    userId: string,
+    callback: (notifications: Notification[]) => void,
+    onError: (error: Error) => void
+) {
+    if (!userId) {
+        onError(new Error("User ID is not provided."));
+        return () => {};
+    }
+    const notifsCol = collection(db, 'notifications');
+    const q = query(
+        notifsCol,
+        where('recipientId', '==', userId),
+        orderBy('createdAt', 'desc'),
+        limit(10) // Limit to the last 10 notifications for performance
+    );
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+        const notifications = snapshot.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data()
+        } as Notification));
+        callback(notifications);
+    }, (err) => {
+        console.error('Error getting notifications:', err);
+        onError(err);
+    });
+
+    return unsubscribe;
+}
+
+export async function markNotificationsAsRead(userId: string) {
+    const notifsCol = collection(db, 'notifications');
+    const q = query(
+        notifsCol,
+        where('recipientId', '==', userId),
+        where('read', '==', false)
+    );
+    const snapshot = await getDocs(q);
+    if (snapshot.empty) return;
+
+    const batch = writeBatch(db);
+    snapshot.docs.forEach(doc => {
+        batch.update(doc.ref, { read: true });
+    });
+    await batch.commit();
 }

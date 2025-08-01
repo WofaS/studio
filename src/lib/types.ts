@@ -60,6 +60,7 @@ export type Ticket = {
 export type TicketResponse = {
     senderId: string;
     senderName: string;
+    senderRole?: 'Admin' | 'User';
     message: string;
     createdAt: Timestamp;
     mediaUrls?: string[];
@@ -96,4 +97,13 @@ export interface UserProfile {
   role: 'Shopper' | 'Agent' | 'Admin';
   verified: boolean;
   createdAt: Timestamp;
+}
+
+export type Notification = {
+    id: string;
+    recipientId: string;
+    message: string;
+    link: string;
+    read: boolean;
+    createdAt: Timestamp;
 }

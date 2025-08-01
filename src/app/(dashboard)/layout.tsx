@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import * as React from 'react';
@@ -41,11 +42,17 @@ import {
   Repeat,
   User as UserIcon,
   ShieldAlert,
+  Bell,
+  BellRing,
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useAuth } from '@/hooks/use-auth';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { UserProfile } from '@/hooks/use-auth';
+import type { Notification } from '@/lib/types';
+import { getNotificationsForUser, markNotificationsAsRead } from '@/lib/firebase/firestore';
+import { Badge } from '@/components/ui/badge';
+import { formatRelative } from 'date-fns';
 
 type NavItem = {
   href: string;
@@ -104,6 +111,67 @@ function ThemeToggle() {
             <Sun className="h-5 w-5 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
             <Moon className="absolute h-5 w-5 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
         </Button>
+    )
+}
+
+function NotificationBell() {
+    const { user } = useAuth();
+    const router = useRouter();
+    const [notifications, setNotifications] = React.useState<Notification[]>([]);
+    const [unreadCount, setUnreadCount] = React.useState(0);
+
+    React.useEffect(() => {
+        if (!user) return;
+        const unsubscribe = getNotificationsForUser(user.uid, (newNotifications) => {
+            setNotifications(newNotifications);
+            setUnreadCount(newNotifications.filter(n => !n.read).length);
+        }, console.error);
+
+        return () => unsubscribe();
+    }, [user]);
+    
+    const handleOpenChange = (isOpen: boolean) => {
+        if (!isOpen && unreadCount > 0 && user) {
+            markNotificationsAsRead(user.uid);
+        }
+    }
+    
+    const handleNotificationClick = (notification: Notification) => {
+        router.push(notification.link);
+    };
+
+    return (
+        <DropdownMenu onOpenChange={handleOpenChange}>
+            <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" className="relative">
+                    <Bell className="h-5 w-5" />
+                    {unreadCount > 0 && (
+                        <Badge className="absolute -top-1 -right-1 h-4 w-4 justify-center p-0 text-xs" variant="destructive">
+                            {unreadCount}
+                        </Badge>
+                    )}
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="w-80" align="end">
+                <DropdownMenuLabel>Notifications</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {notifications.length === 0 ? (
+                    <DropdownMenuItem disabled>No new notifications</DropdownMenuItem>
+                ) : (
+                    notifications.map(notif => (
+                        <DropdownMenuItem key={notif.id} className="flex flex-col items-start gap-1 whitespace-normal" onClick={() => handleNotificationClick(notif)}>
+                            <div className="flex items-center w-full">
+                                {!notif.read && <span className="h-2 w-2 rounded-full bg-primary mr-2"></span>}
+                                <p className="flex-1 text-sm">{notif.message}</p>
+                            </div>
+                            <p className="text-xs text-muted-foreground self-end">
+                                {formatRelative(new Date((notif.createdAt as any).seconds * 1000), new Date())}
+                            </p>
+                        </DropdownMenuItem>
+                    ))
+                )}
+            </DropdownMenuContent>
+        </DropdownMenu>
     )
 }
 
@@ -221,7 +289,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <SidebarTrigger className="md:hidden" />
                 <h1 className="text-2xl font-headline font-semibold tracking-tight">{pageTitle}</h1>
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2">
+                <NotificationBell />
                 <ThemeToggle />
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>

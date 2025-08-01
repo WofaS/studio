@@ -3,7 +3,7 @@
 'use client';
 import type { SupportTicket } from '@/lib/types';
 import { useAuth } from '@/hooks/use-auth';
-import { Loader2, Wand2, Paperclip, Image as ImageIcon, Video, File, X } from 'lucide-react';
+import { Loader2, Wand2, Paperclip, Image as ImageIcon, Video, File, X, UserCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { format, formatRelative } from 'date-fns';
@@ -125,12 +125,14 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
         message: ticket.message, 
         createdAt: ticket.createdAt,
         mediaUrls: ticket.mediaUrls || [],
+        senderRole: 'User' as const,
     },
     ...(ticket.responses || []).map(r => ({
         senderName: r.senderName,
         message: r.message,
         createdAt: r.createdAt,
         mediaUrls: r.mediaUrls || [],
+        senderRole: r.senderRole || (r.senderName === 'Admin' ? 'Admin' : 'User') as 'Admin' | 'User',
     }))
   ].sort((a, b) => (a.createdAt as number) - (b.createdAt as number));
 
@@ -142,13 +144,16 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
             <div className="space-y-4 max-h-96 overflow-y-auto pr-2 border rounded-md p-4 bg-muted/50">
                 {allMessages.length > 0 ? (
                     allMessages.map((res, index) => (
-                        <div key={index} className="flex gap-3">
+                        <div key={index} className={cn("flex gap-3", res.senderRole === 'Admin' && 'items-start')}>
                             <Avatar className="h-8 w-8">
                                 <AvatarFallback>{res.senderName?.charAt(0)}</AvatarFallback>
                             </Avatar>
-                            <div className="flex-1">
+                            <div className={cn("flex-1 rounded-md p-3", res.senderRole === 'Admin' ? 'bg-primary/10 border border-primary/20' : 'bg-background')}>
                                 <div className="flex items-center justify-between">
-                                    <p className="font-semibold text-sm">{res.senderName}</p>
+                                    <p className="font-semibold text-sm flex items-center gap-2">
+                                        {res.senderName}
+                                        {res.senderRole === 'Admin' && <Badge variant="secondary" className="text-xs"><UserCheck className="w-3 h-3 mr-1" /> Admin</Badge>}
+                                    </p>
                                     <p className="text-xs text-muted-foreground">{formatDateTime(res.createdAt)}</p>
                                 </div>
                                 <p className="text-sm mt-1 whitespace-pre-wrap">{res.message}</p>

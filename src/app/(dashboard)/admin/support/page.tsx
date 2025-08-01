@@ -27,7 +27,7 @@ type TicketWithUserData = SupportTicket & {
 
 export default function ManageTicketsPage() {
     const { toast } = useToast();
-    const { user } = useAuth();
+    const { user, userProfile } = useAuth();
     const [tickets, setTickets] = useState<TicketWithUserData[]>([]);
     const [loading, setLoading] = useState(true);
 
@@ -88,7 +88,7 @@ export default function ManageTicketsPage() {
 
 
   const handleReply = async (ticketId: string, replyText: string, files: FileList | null) => {
-    if (!user) {
+    if (!user || !userProfile) {
       toast({ variant: 'destructive', title: 'Not authenticated' });
       return Promise.reject(new Error('User not authenticated'));
     }
@@ -96,10 +96,11 @@ export default function ManageTicketsPage() {
       await addTicketResponse(ticketId, {
         senderId: user.uid,
         senderName: user.displayName || 'Admin',
+        senderRole: userProfile.role,
         message: replyText,
       }, files);
       toast({ title: 'Reply sent!' });
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error sending reply:', error);
       toast({
         variant: 'destructive',
