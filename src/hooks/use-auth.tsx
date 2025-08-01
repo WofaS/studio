@@ -67,23 +67,16 @@ const createUserProfileDocument = async (user: User, additionalData: Partial<Use
 const fetchUserProfile = async (user: User): Promise<UserProfile | null> => {
     try {
         // Force refresh the token to get the latest custom claims.
-        const tokenResult = await user.getIdTokenResult(true);
-        const role = (tokenResult.claims.role || 'Shopper') as 'Shopper' | 'Agent' | 'Admin';
+        await user.getIdTokenResult(true);
         
         const userRef = doc(db, 'users', user.uid);
         const snapshot = await getDoc(userRef);
 
         if (snapshot.exists()) {
-            const dbProfile = snapshot.data();
-            // The role from the token is the source of truth for permissions.
-            // The role in the DB is for display and management. We sync them here.
-            if (dbProfile.role !== role) {
-                // If there's a mismatch, the token is the authority. Update Firestore.
-                await setDoc(userRef, { role: role }, { merge: true });
-                return { ...dbProfile, role, verified: dbProfile.verified ?? false } as UserProfile;
-            }
-            return { ...dbProfile, verified: dbProfile.verified ?? false } as UserProfile;
+            return snapshot.data() as UserProfile;
         } else {
+             const tokenResult = await user.getIdTokenResult(true);
+             const role = (tokenResult.claims.role || 'Shopper') as 'Shopper' | 'Agent' | 'Admin';
             // This case might happen if a user was created in Auth but not Firestore.
             // Let's create their profile now.
             await createUserProfileDocument(user, { role });
@@ -91,8 +84,7 @@ const fetchUserProfile = async (user: User): Promise<UserProfile | null> => {
             if (!newSnapshot.exists()) {
                 throw new Error("Failed to create and then fetch user profile.");
             }
-            const dbProfile = newSnapshot.data();
-            return { ...dbProfile, role, verified: dbProfile.verified ?? false } as UserProfile;
+            return newSnapshot.data() as UserProfile;
         }
     } catch(error) {
         console.error("Error fetching user profile:", error);
