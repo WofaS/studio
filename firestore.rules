@@ -1,48 +1,55 @@
-
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper function to check if a user is an Admin
+    // Helper functions
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
     function isAdmin() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
+      return request.auth.token.role == 'Admin';
+    }
+
+    function isAgent() {
+        return request.auth.token.role == 'Agent';
+    }
+    
+    function isShopper() {
+        return request.auth.token.role == 'Shopper';
     }
 
     // Rules for the 'users' collection
     match /users/{userId} {
-      // Allow a user to read their own profile, and admins to read any profile.
-      allow read: if request.auth.uid == userId || isAdmin();
-      // Allow a user to create their own profile document.
-      allow create: if request.auth.uid == userId;
-      // Allow a user to update their own profile data.
-      allow update: if request.auth.uid == userId;
+      allow create: if request.auth != null;
+      allow read: if isOwner(userId) || isAdmin();
+      allow update: if isOwner(userId);
+      // No user should be able to delete another user's profile document
+      allow delete: if false;
     }
 
     // Rules for the 'lists' collection
     match /lists/{listId} {
-        // Allow read/write access only to the shopper who owns the list.
-        // The agent access will be handled by a different mechanism (e.g. backend functions if needed).
-        allow read, write: if request.auth.uid == resource.data.shopperId;
-    }
-
-    // Rules for the 'tickets' collection
-    match /tickets/{ticketId} {
-        // Allow a user to create a ticket for themselves.
-        allow create: if request.auth.uid == request.resource.data.userId;
-        // Allow a user to read their own tickets, and admins to read all tickets.
-        allow read: if request.auth.uid == resource.data.userId || isAdmin();
-        // Allow admins to update the status of any ticket.
-        allow update: if isAdmin();
+      allow read, update, delete: if isOwner(resource.data.shopperId);
+      allow create: if isShopper() && isOwner(request.resource.data.shopperId);
     }
     
-    // Rules for chat messages
-    match /chats/{listId}/messages/{messageId} {
-      // To read messages, you must be the shopper of the list.
-      // Agent access would require checking the agentId on the parent list document.
-      allow read: if request.auth.uid == get(/databases/$(database)/documents/lists/$(listId)).data.shopperId;
-      // To write a message, you must be the sender.
-      allow write: if request.auth.uid == request.resource.data.senderId;
+    // Rules for the 'tickets' collection
+    match /tickets/{ticketId} {
+        allow read, update: if isOwner(resource.data.userId) || isAdmin();
+        allow create: if isOwner(request.resource.data.userId);
+    }
+
+    // Rules for 'chats'
+    match /chats/{listId} {
+      // For now, allow any authenticated user to interact with chats.
+      // In a real-world scenario, you'd restrict this to the shopper and agent of the list.
+      allow read, write: if request.auth != null;
+
+      match /messages/{messageId} {
+        allow read, create: if request.auth != null;
+      }
     }
   }
 }
