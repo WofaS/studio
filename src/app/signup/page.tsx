@@ -34,8 +34,9 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
-   const handleLoginRedirect = (role: UserProfile['role']) => {
-    const rolePath = `/${role.toLowerCase()}`;
+   const handleLoginRedirect = (profile: UserProfile | null) => {
+    if (!profile) return;
+    const rolePath = `/${profile.role.toLowerCase()}`;
     router.push(rolePath);
   }
 
@@ -44,8 +45,8 @@ export default function SignupPage() {
     setLoading(true);
     setError('');
     try {
-      await signup(email, password, `${firstName} ${lastName}`, role, phone);
-      handleLoginRedirect(role);
+      const profile = await signup(email, password, `${firstName} ${lastName}`, role, phone);
+      handleLoginRedirect(profile);
     } catch (err: any) {
       setError(err.message || 'Failed to signup.');
       setLoading(false);
@@ -57,7 +58,7 @@ export default function SignupPage() {
     setError('');
     try {
         const userProfile = await loginWithGoogle();
-        handleLoginRedirect(userProfile.role);
+        handleLoginRedirect(userProfile);
     } catch (err: any) {
         console.error("Google Login Error:", err);
         setError(err.message || 'Failed to login with Google.');

@@ -30,10 +30,10 @@ interface AuthContextType {
   userProfile: UserProfile | null;
   loading: boolean;
   login: (email: string, pass: string) => Promise<UserProfile | null>;
-  signup: (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone?: string) => Promise<UserCredential>;
+  signup: (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone?: string) => Promise<UserProfile | null>;
   logout: () => Promise<any>;
   sendPasswordReset: (email: string) => Promise<any>;
-  loginWithGoogle: () => Promise<UserProfile>;
+  loginWithGoogle: () => Promise<UserProfile | null>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -103,9 +103,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const unsubscribeFromAuth = onAuthStateChanged(auth, async (userAuth) => {
       if (userAuth) {
         setUser(userAuth);
-        // Initial fetch of profile when auth state changes.
-        // The real-time listener below will handle subsequent updates.
-        await fetchUserProfile(userAuth); 
+        // The real-time listener will handle setting the profile and loading state.
       } else {
         setUser(null);
         setUserProfile(null);
@@ -125,17 +123,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         const userRef = doc(db, 'users', user.uid);
         unsubscribeFromFirestore = onSnapshot(userRef, async (snapshot) => {
             if (snapshot.exists()) {
-                // ***THIS IS THE FIX***
                 // Force a token refresh BEFORE setting the profile state.
                 // This ensures that any changes to custom claims (like role) on the backend
                 // are immediately reflected in the user's ID token on the client.
                 await user.getIdTokenResult(true);
 
                 const dbProfile = snapshot.data() as UserProfile;
-
-                // Now that the token is refreshed, we can safely set the profile.
-                // The role in the token and the role in the db should be in sync
-                // because the `set-role` API updates both.
                 setUserProfile(dbProfile);
 
             } else {
@@ -160,13 +153,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const login = async (email: string, pass: string): Promise<UserProfile | null> => {
     const userCredential = await signInWithEmailAndPassword(auth, email, pass);
     const profile = await fetchUserProfile(userCredential.user);
-    // Manually update state to ensure reactivity, onAuthStateChanged will also fire
     setUser(userCredential.user);
     setUserProfile(profile);
     return profile;
   };
 
-  const signup = async (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone: string = '') => {
+  const signup = async (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone: string = ''): Promise<UserProfile | null> => {
     const userCredential = await createUserWithEmailAndPassword(auth, email, pass);
     const { user } = userCredential;
     await updateProfile(user, { displayName: name });
@@ -182,21 +174,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
         if (!response.ok) {
             const errorData = await response.json();
-            // The user account was created in Auth, but the role wasn't set.
-            // This is a partial failure. We should inform the user.
-            // Deleting the user is one option, but can leave them in a state where they can't sign up again easily.
-            // A better UX is to inform them to contact support.
-            console.error("Failed to set role during signup:", errorData.error);
             throw new Error(`Account created, but failed to set role. Please contact support. Server said: ${errorData.error}`);
         }
     } catch (apiError: any) {
-        // This catch block handles both fetch errors and the error thrown from a non-ok response.
-        // We'll re-throw the error to be caught by the UI form.
         throw apiError;
     }
     
-    // onAuthStateChanged will trigger and handle the rest.
-    return userCredential;
+    // After setting the role, fetch the full profile to ensure claims are included
+    const profile = await fetchUserProfile(user);
+    setUser(user);
+    setUserProfile(profile);
+    return profile;
   };
 
   const logout = () => {
@@ -207,7 +195,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return sendPasswordResetEmail(auth, email);
   }
 
-  const loginWithGoogle = async (): Promise<UserProfile> => {
+  const loginWithGoogle = async (): Promise<UserProfile | null> => {
     auth.useDeviceLanguage();
     const provider = new GoogleAuthProvider();
     const userCredential = await signInWithPopup(auth, provider);
@@ -216,12 +204,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const snapshot = await getDoc(userRef);
 
     if (!snapshot.exists()) {
+        // Create user with default 'Shopper' role in Firestore
         await createUserProfileDocument(user, { role: 'Shopper', verified: false });
-        await fetch('/api/set-role', {
+        // Set the custom claim on the server
+        const response = await fetch('/api/set-role', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ uid: user.uid, newRole: 'Shopper', currentUserId: user.uid }),
         });
+        if (!response.ok) {
+             throw new Error("Failed to set user role during Google Sign-Up.");
+        }
     }
     
     // After sign-in and potential profile creation, fetch the complete profile
@@ -230,7 +223,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       throw new Error("Could not fetch user profile after Google sign-in.");
     }
     
-    // Also update the context state immediately
+    // Update the context state immediately
     setUser(user);
     setUserProfile(profile);
     return profile;
