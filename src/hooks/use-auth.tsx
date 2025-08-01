@@ -136,16 +136,26 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     
     await createUserProfileDocument(user, { role, phone, verified: false });
     
-    const response = await fetch('/api/set-role', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ uid: user.uid, newRole: role, currentUserId: user.uid }),
-    });
+    try {
+        const response = await fetch('/api/set-role', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uid: user.uid, newRole: role, currentUserId: user.uid }),
+        });
 
-    if (!response.ok) {
-        const errorData = await response.json();
-        await user.delete();
-        throw new Error(errorData.error || 'Failed to set user role during signup.');
+        if (!response.ok) {
+            const errorData = await response.json();
+            // The user account was created in Auth, but the role wasn't set.
+            // This is a partial failure. We should inform the user.
+            // Deleting the user is one option, but can leave them in a state where they can't sign up again easily.
+            // A better UX is to inform them to contact support.
+            console.error("Failed to set role during signup:", errorData.error);
+            throw new Error(`Account created, but failed to set role. Please contact support. Server said: ${errorData.error}`);
+        }
+    } catch (apiError: any) {
+        // This catch block handles both fetch errors and the error thrown from a non-ok response.
+        // We'll re-throw the error to be caught by the UI form.
+        throw apiError;
     }
     
     // onAuthStateChanged will trigger and handle the rest.
