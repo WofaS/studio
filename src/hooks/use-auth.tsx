@@ -1,3 +1,4 @@
+
 'use client';
 import {
   createContext,
@@ -75,7 +76,10 @@ const fetchUserProfile = async (user: User): Promise<UserProfile> => {
     const userRef = doc(db, 'users', user.uid);
     const snapshot = await getDoc(userRef);
     if (snapshot.exists()) {
-        return snapshot.data() as UserProfile;
+        const dbProfile = snapshot.data();
+        const tokenResult = await user.getIdTokenResult(true); // Force refresh token
+        const role = (tokenResult.claims.role || 'Shopper') as 'Shopper' | 'Agent' | 'Admin';
+        return { ...dbProfile, role } as UserProfile;
     } else {
         // This case should ideally not be hit if profiles are created on signup.
         // But as a fallback, create a profile.
@@ -94,14 +98,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const handleAuthChange = useCallback(async (userAuth: User | null) => {
     setLoading(true);
     if (userAuth) {
-      // Force refresh the token to get the latest custom claims
-      const tokenResult = await userAuth.getIdTokenResult(true);
-      const role = (tokenResult.claims.role || 'Shopper') as 'Shopper' | 'Agent' | 'Admin';
-      
-      const dbProfile = await fetchUserProfile(userAuth);
-      
-      const profile: UserProfile = { ...dbProfile, role };
-
+      const profile = await fetchUserProfile(userAuth);
       setUserProfile(profile);
       setUser(userAuth);
     } else {
@@ -118,15 +115,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const login = async (email: string, pass: string): Promise<UserProfile> => {
     const userCredential = await signInWithEmailAndPassword(auth, email, pass);
-    await handleAuthChange(userCredential.user); // Re-run auth change logic
-    
-    // We need to fetch the profile again after handleAuthChange updates it
-    const updatedProfile = await fetchUserProfile(userCredential.user);
-    const tokenResult = await userCredential.user.getIdTokenResult(true);
-    return {
-      ...updatedProfile,
-      role: (tokenResult.claims.role || 'Shopper') as 'Shopper' | 'Agent' | 'Admin',
-    };
+    // After signing in, fetch the complete profile with the correct role.
+    const profile = await fetchUserProfile(userCredential.user);
+    // Also update the context's state
+    setUserProfile(profile);
+    setUser(userCredential.user);
+    return profile;
   };
 
   const signup = async (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone: string = '') => {
@@ -179,14 +173,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ uid: user.uid, newRole: 'Shopper', currentUserId: user.uid }),
         });
-    } else {
-        role = snapshot.data().role;
     }
     
-    await handleAuthChange(user);
-    const updatedProfile = await fetchUserProfile(user);
-    const tokenResult = await user.getIdTokenResult(true);
-    return { ...updatedProfile, role: (tokenResult.claims.role || role) as 'Shopper' | 'Agent' | 'Admin' };
+    // After signing in or creating the profile, fetch the complete profile.
+    const profile = await fetchUserProfile(user);
+    setUserProfile(profile);
+    setUser(user);
+    return profile;
   }
 
   const value = {
