@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { PlusCircle } from 'lucide-react';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { getTicketsForUser } from '@/lib/firebase/firestore';
 import type { SupportTicket } from '@/lib/types';
@@ -28,33 +28,32 @@ export default function ShopperSupportPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchTickets = useCallback(() => {
+  useEffect(() => {
     if (user) {
         setLoading(true);
-        setError(null);
-        getTicketsForUser(user.uid)
-            .then(setTickets)
-            .catch(err => {
+        const unsubscribe = getTicketsForUser(user.uid, 
+            (fetchedTickets) => {
+                setTickets(fetchedTickets);
+                setError(null);
+                setLoading(false);
+            },
+            (err) => {
                 console.error("Error fetching tickets:", err);
                 setError('Could not fetch your support tickets. Please try again later.');
-                toast({
+                 toast({
                     variant: 'destructive',
-                    title: 'Error',
-                    description: 'Could not fetch your support tickets.'
+                    title: 'Error fetching tickets',
+                    description: err.message
                 });
-            })
-            .finally(() => setLoading(false));
+                setLoading(false);
+            }
+        );
+        return () => unsubscribe();
     }
   }, [user, toast]);
 
-  useEffect(() => {
-    fetchTickets();
-  }, [fetchTickets]);
-
   const handleDialogSuccess = (newTicket: SupportTicket) => {
-    // Optimistically add the new ticket to the list
-    setTickets(prev => [newTicket, ...prev].sort((a,b) => (b.createdAt as number) - (a.createdAt as number)));
-     // No need to call fetchTickets() again, unless you need to re-validate something from the server
+    // Realtime listener will handle the update. No need to optimistically add.
   };
 
   const renderContent = () => {

@@ -69,16 +69,23 @@ export async function createSupportTicket(ticketData: Omit<SupportTicket, 'id' |
     return docRef.id;
 }
 
-export async function getTicketsForUser(userId: string): Promise<SupportTicket[]> {
+export function getTicketsForUser(
+    userId: string,
+    callback: (tickets: SupportTicket[]) => void,
+    onError: (error: Error) => void
+) {
     const ticketsCol = collection(db, 'tickets');
     const q = query(ticketsCol, where("userId", "==", userId), orderBy('createdAt', 'desc'));
-    const ticketSnapshot = await getDocs(q);
-    const tickets = ticketSnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-    } as SupportTicket));
-    return tickets;
+
+    return onSnapshot(q, (snapshot) => {
+        const tickets = snapshot.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data()
+        } as SupportTicket));
+        callback(tickets);
+    }, onError);
 }
+
 
 export async function getAllTickets(): Promise<SupportTicket[]> {
     const ticketsCol = collection(db, 'tickets');
