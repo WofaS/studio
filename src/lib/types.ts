@@ -1,11 +1,14 @@
-export type Transaction = {
+export type ShoppingRequest = {
   id: string;
   item: string;
-  shopper: string;
-  agent: string;
-  amount: number;
-  status: 'Pending' | 'In Progress' | 'Completed' | 'Cancelled';
-  date: string;
+  shopperId: string;
+  shopperName: string;
+  agentId?: string;
+  agentName?: string;
+  description: string;
+  budget: number;
+  status: 'Pending' | 'Assigned' | 'In Progress' | 'Completed' | 'Cancelled';
+  createdAt: number; // Unix timestamp
 };
 
 export type User = {

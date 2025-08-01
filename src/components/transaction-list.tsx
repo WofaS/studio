@@ -14,12 +14,12 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import type { Transaction } from '@/lib/types';
+import type { ShoppingRequest } from '@/lib/types';
 
 type TransactionListProps = {
   title: string;
   description: string;
-  transactions: Transaction[];
+  transactions: ShoppingRequest[];
 };
 
 export function TransactionList({
@@ -36,7 +36,7 @@ export function TransactionList({
       <CardContent>
         {transactions.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
-                No transactions to display.
+                No requests to display.
             </div>
         ) : (
         <Table>
@@ -44,7 +44,7 @@ export function TransactionList({
             <TableRow>
               <TableHead>Item</TableHead>
               <TableHead>Agent</TableHead>
-              <TableHead className="text-right">Amount</TableHead>
+              <TableHead className="text-right">Budget</TableHead>
               <TableHead>Status</TableHead>
             </TableRow>
           </TableHeader>
@@ -52,9 +52,9 @@ export function TransactionList({
             {transactions.map((transaction) => (
               <TableRow key={transaction.id}>
                 <TableCell className="font-medium">{transaction.item}</TableCell>
-                <TableCell>{transaction.agent}</TableCell>
+                <TableCell>{transaction.agentName || 'Unassigned'}</TableCell>
                 <TableCell className="text-right">
-                  ${transaction.amount.toFixed(2)}
+                  ${transaction.budget.toFixed(2)}
                 </TableCell>
                 <TableCell>
                   <Badge
