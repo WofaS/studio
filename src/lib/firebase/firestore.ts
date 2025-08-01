@@ -20,6 +20,11 @@ export async function updateUserProfile(uid: string, data: { displayName?: strin
     await updateDoc(userRef, data);
 }
 
+export async function updateUserVerification(uid: string, isVerified: boolean) {
+    const userRef = doc(db, 'users', uid);
+    await updateDoc(userRef, { verified: isVerified });
+}
+
 
 // ===== SHOPPING LIST FUNCTIONS =====
 export async function createShoppingList(listData: Omit<ShoppingList, 'id' | 'createdAt'>) {

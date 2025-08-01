@@ -25,6 +25,8 @@ import { useToast } from '@/hooks/use-toast';
 import { Loader2, ShieldCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { format } from 'date-fns';
+import { updateUserVerification } from '@/lib/firebase/firestore';
+
 
 type UserManagementTableProps = {
   users: UserProfile[];
@@ -84,8 +86,6 @@ export function UserManagementTable({ users: initialUsers }: UserManagementTable
         )
       );
       
-      // CRITICAL FIX: Force a token and profile refresh for the currently logged-in admin
-      // to ensure their claims are up-to-date for subsequent actions.
       await forceRefresh();
 
       toast({
@@ -105,20 +105,9 @@ export function UserManagementTable({ users: initialUsers }: UserManagementTable
   };
 
   const handleVerificationChange = async (userId: string, isVerified: boolean) => {
-    if (!user) return;
-
     setLoadingStates(prev => ({ ...prev, [userId]: { ...prev[userId], verified: true } }));
     try {
-      const response = await fetch('/api/set-verification', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ uid: userId, isVerified, currentUserId: user.uid }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to update verification status.');
-      }
+      await updateUserVerification(userId, isVerified);
 
       setUsers(prevUsers =>
         prevUsers.map(u =>
