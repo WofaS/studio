@@ -56,7 +56,7 @@ export default function AvailableJobsPage() {
         );
 
         return () => unsubscribe();
-    }, [userProfile, toast]);
+    }, [userProfile?.verified]);
 
     const handleAcceptJob = async (list: ShoppingList) => {
         if (!user || !userProfile) {
