@@ -6,8 +6,13 @@ import { getAdminAuth, getAdminDb } from '@/lib/firebase/admin';
 
 async function verifyAdmin(uid: string) {
     const auth = getAdminAuth();
-    const user = await auth.getUser(uid);
-    return user.customClaims?.role === 'Admin';
+    try {
+        const user = await auth.getUser(uid);
+        return user.customClaims?.role === 'Admin';
+    } catch (error) {
+        console.error(`Error verifying admin status for UID: ${uid}`, error);
+        return false;
+    }
 }
 
 export async function POST(request: Request) {
@@ -38,7 +43,8 @@ export async function POST(request: Request) {
     
     // Prevent the last admin from being demoted
     if (newRole !== 'Admin') {
-        const adminUsers = await auth.listUsers(1000).then(res => res.users.filter(u => u.customClaims?.role === 'Admin'));
+        const adminUsersList = await auth.listUsers(1000);
+        const adminUsers = adminUsersList.users.filter(u => u.customClaims?.role === 'Admin');
         const targetUserIsAdmin = adminUsers.some(admin => admin.uid === uid);
 
         if (adminUsers.length <= 1 && targetUserIsAdmin) {
@@ -47,12 +53,13 @@ export async function POST(request: Request) {
     }
 
 
-    // 2. Set the custom claim for the target user
+    // 2. Set the custom claim for the target user. This is the source of truth for security.
     await auth.setCustomUserClaims(uid, { role: newRole });
 
     // 3. Update the role in the Firestore document (for display purposes)
     const userRef = db.collection('users').doc(uid);
-    // Check if the document exists before trying to update it
+    // Check if the document exists before trying to update it.
+    // This is important for new signups where the doc might not be created yet.
     const userDoc = await userRef.get();
     if (userDoc.exists) {
         await userRef.update({ role: newRole });
