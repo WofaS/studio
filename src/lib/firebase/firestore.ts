@@ -268,16 +268,27 @@ export function getTicketsForUser(
 }
 
 
-export async function getAllTickets(): Promise<SupportTicket[]> {
+export function getAdminAllTicketsRT(
+    callback: (tickets: SupportTicket[]) => void,
+    onError: (error: Error) => void
+) {
     const ticketsCol = collection(db, 'tickets');
     const q = query(ticketsCol, orderBy('createdAt', 'desc'));
-    const ticketSnapshot = await getDocs(q);
-    const tickets = ticketSnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-    } as SupportTicket));
-    return tickets;
+    
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+        const tickets = snapshot.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data()
+        } as SupportTicket));
+        callback(tickets);
+    }, (err) => {
+        console.error("Error in getAdminAllTicketsRT snapshot:", err);
+        onError(err);
+    });
+
+    return unsubscribe;
 }
+
 
 export async function updateTicketStatus(ticketId: string, status: SupportTicket['status']) {
     const ticketRef = doc(db, 'tickets', ticketId);

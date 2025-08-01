@@ -2,7 +2,8 @@
 
 'use client';
 
-import { getAdminAllTickets, getAdminUsers } from '@/lib/firebase/admin-firestore';
+import { getAdminUsers } from '@/lib/firebase/admin-firestore';
+import { getAdminAllTicketsRT } from '@/lib/firebase/firestore';
 import type { UserProfile } from '@/hooks/use-auth';
 import type { SupportTicket } from '@/lib/types';
 import {
@@ -15,6 +16,7 @@ import {
 import { Suspense, useState, useEffect } from 'react';
 import { TicketTable } from '@/components/ticket-table';
 import { TicketDetails } from './ticket-details';
+import { useToast } from '@/hooks/use-toast';
 
 type TicketWithUserData = SupportTicket & {
     userName?: string;
@@ -24,51 +26,81 @@ type TicketWithUserData = SupportTicket & {
 
 
 export default function ManageTicketsPage() {
+    const { toast } = useToast();
     const [tickets, setTickets] = useState<TicketWithUserData[]>([]);
     const [selectedTicket, setSelectedTicket] = useState<TicketWithUserData | null>(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        async function loadData() {
-            setLoading(true);
+        setLoading(true);
+        let users: UserProfile[] = [];
+        let userMap = new Map<string, UserProfile>();
+
+        const fetchUsers = async () => {
             try {
-                const fetchedTickets = await getAdminAllTickets();
-                const users = await getAdminUsers();
-                const userMap = new Map(users.map(u => [u.uid, u]));
-
-                const ticketsWithUserData = fetchedTickets.map(ticket => {
-                    const user = userMap.get(ticket.userId);
-                    return {
-                        ...ticket,
-                        userName: user?.displayName ?? 'Unknown User',
-                        userEmail: user?.email ?? 'No Email',
-                        userRole: user?.role ?? 'Shopper',
-                    } as TicketWithUserData;
-                });
-                
-                setTickets(ticketsWithUserData);
-                // If a ticket was selected, find its updated version in the new list
-                if (selectedTicket) {
-                    setSelectedTicket(ticketsWithUserData.find(t => t.id === selectedTicket.id) || null);
-                }
-
+                users = await getAdminUsers();
+                userMap = new Map(users.map(u => [u.uid, u]));
             } catch (error) {
-                console.error("Failed to load tickets or users", error);
-                // Handle error state in UI
-            } finally {
-                setLoading(false);
+                console.error("Failed to load users", error);
+                toast({ variant: 'destructive', title: 'Error', description: 'Could not load user data.' });
             }
-        }
-        loadData();
-    }, [selectedTicket]); // Reload data when selected ticket changes to get fresh responses
+        };
+
+        const processTickets = (fetchedTickets: SupportTicket[]) => {
+            const ticketsWithUserData = fetchedTickets.map(ticket => {
+                const user = userMap.get(ticket.userId);
+                // Serialize timestamps for client components
+                const serializedResponses = (ticket.responses || []).map(res => ({
+                    ...res,
+                    createdAt: res.createdAt && typeof (res.createdAt as any).toMillis === 'function' 
+                        ? (res.createdAt as any).toMillis() 
+                        : res.createdAt
+                }));
+
+                return {
+                    ...ticket,
+                    userName: user?.displayName ?? 'Unknown User',
+                    userEmail: user?.email ?? 'No Email',
+                    userRole: user?.role ?? 'Shopper',
+                    responses: serializedResponses,
+                } as TicketWithUserData;
+            });
+            
+            setTickets(ticketsWithUserData);
+
+            if (selectedTicket) {
+                const updatedSelectedTicket = ticketsWithUserData.find(t => t.id === selectedTicket.id) || null;
+                setSelectedTicket(updatedSelectedTicket);
+            }
+             if (loading) setLoading(false);
+        };
+
+        fetchUsers().then(() => {
+            const unsubscribe = getAdminAllTicketsRT(
+                (fetchedTickets) => {
+                    processTickets(fetchedTickets);
+                },
+                (error) => {
+                    console.error("Failed to load tickets", error);
+                    toast({ variant: 'destructive', title: 'Error', description: 'Could not load support tickets.' });
+                    setLoading(false);
+                }
+            );
+
+            return () => unsubscribe();
+        });
+
+    }, []); // Run only on mount
 
     const handleSelectTicket = (ticket: SupportTicket) => {
         setSelectedTicket(ticket as TicketWithUserData);
     }
 
     const handleTicketUpdate = (updatedTicket: SupportTicket) => {
-       setTickets(prevTickets => prevTickets.map(t => t.id === updatedTicket.id ? (updatedTicket as TicketWithUserData) : t));
-       setSelectedTicket(updatedTicket as TicketWithUserData);
+       // The real-time listener will handle this update automatically.
+       // We just need to update the selected ticket state to reflect changes immediately in the details view.
+       const user = tickets.find(t => t.id === updatedTicket.id);
+       setSelectedTicket({...(user || {}), ...updatedTicket} as TicketWithUserData);
     }
 
   return (
