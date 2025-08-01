@@ -1,5 +1,7 @@
 
 // src/app/api/set-verification/route.ts
+import { config } from 'dotenv';
+config();
 import { NextResponse } from 'next/server';
 import { getAuth } from 'firebase-admin/auth';
 import { doc, updateDoc } from 'firebase/firestore';
