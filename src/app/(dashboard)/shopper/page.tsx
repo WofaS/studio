@@ -35,9 +35,17 @@ export default function ShopperDashboard() {
     if (user) {
       setLoading(true);
       const unsubscribe = getShoppingListsForShopper(user.uid, (lists) => {
-        setShoppingLists(lists);
-        if (!activeList || !lists.find(l => l.id === activeList.id)) {
-            const firstActive = lists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled');
+        // Sort lists by creation date, newest first.
+        const sortedLists = lists.sort((a, b) => {
+            const dateA = a.createdAt ? (typeof a.createdAt === 'number' ? a.createdAt : a.createdAt.seconds) : 0;
+            const dateB = b.createdAt ? (typeof b.createdAt === 'number' ? b.createdAt : b.createdAt.seconds) : 0;
+            return dateB - dateA;
+        });
+        
+        setShoppingLists(sortedLists);
+
+        if (!activeList || !sortedLists.find(l => l.id === activeList.id)) {
+            const firstActive = sortedLists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled');
             if (firstActive) {
                 setActiveList(firstActive);
             } else if (activeList) {
