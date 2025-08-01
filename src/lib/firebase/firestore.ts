@@ -1,14 +1,15 @@
 
+
 import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc } from "firebase/firestore";
 import { app } from "./config";
-import type { ShoppingList } from "@/lib/types";
+import type { ShoppingList, SupportTicket } from "@/lib/types";
 
 const db = getFirestore(app);
 
 export { db };
 
 
-// Function to get all users
+// ===== USER FUNCTIONS =====
 export async function getUsers() {
     const usersCol = collection(db, 'users');
     const userSnapshot = await getDocs(usersCol);
@@ -17,7 +18,6 @@ export async function getUsers() {
 }
 
 // THIS FUNCTION IS NOW DEPRECATED AND HANDLED BY THE /api/set-role ENDPOINT
-// It is kept here to avoid breaking other parts of the app that might still reference it.
 export async function updateUserRole(uid: string, role: 'Shopper' | 'Agent' | 'Admin') {
     console.warn("updateUserRole is deprecated. Role updates should be handled by the /api/set-role endpoint.");
     const userRef = doc(db, 'users', uid);
@@ -26,13 +26,13 @@ export async function updateUserRole(uid: string, role: 'Shopper' | 'Agent' | 'A
     });
 }
 
-// Function to update a user's profile data
 export async function updateUserProfile(uid: string, data: { displayName?: string, phone?: string }) {
     const userRef = doc(db, 'users', uid);
     await updateDoc(userRef, data);
 }
 
-// Function to create a new shopping list
+
+// ===== SHOPPING LIST FUNCTIONS =====
 export async function createShoppingList(listData: Omit<ShoppingList, 'id' | 'createdAt'>) {
     const listsCol = collection(db, 'lists');
     const docRef = await addDoc(listsCol, {
@@ -42,20 +42,16 @@ export async function createShoppingList(listData: Omit<ShoppingList, 'id' | 'cr
     return docRef.id;
 }
 
-// Function to update an existing shopping list
 export async function updateShoppingList(listId: string, data: Partial<ShoppingList>) {
     const listRef = doc(db, 'lists', listId);
     await updateDoc(listRef, data);
 }
 
-// Function to delete a shopping list
 export async function deleteShoppingList(listId: string) {
     const listRef = doc(db, 'lists', listId);
     await deleteDoc(listRef);
 }
 
-
-// Function to get all shopping lists for a specific shopper
 export async function getShoppingListsForShopper(shopperId: string): Promise<ShoppingList[]> {
     const listsCol = collection(db, 'lists');
     const q = query(listsCol, where("shopperId", "==", shopperId));
@@ -70,4 +66,50 @@ export async function getShoppingListsForShopper(shopperId: string): Promise<Sho
         const bTime = (b.createdAt as any)?.seconds ?? b.createdAt;
         return bTime - aTime;
     });
+}
+
+
+// ===== SUPPORT TICKET FUNCTIONS =====
+
+export async function createSupportTicket(ticketData: Omit<SupportTicket, 'id' | 'createdAt'>) {
+    const ticketsCol = collection(db, 'tickets');
+    const docRef = await addDoc(ticketsCol, {
+        ...ticketData,
+        createdAt: serverTimestamp()
+    });
+    return docRef.id;
+}
+
+export async function getTicketsForUser(userId: string): Promise<SupportTicket[]> {
+    const ticketsCol = collection(db, 'tickets');
+    const q = query(ticketsCol, where("userId", "==", userId));
+    const ticketSnapshot = await getDocs(q);
+    const tickets = ticketSnapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+    } as SupportTicket));
+    return tickets.sort((a, b) => {
+        const aTime = (a.createdAt as any)?.seconds ?? a.createdAt;
+        const bTime = (b.createdAt as any)?.seconds ?? b.createdAt;
+        return bTime - aTime;
+    });
+}
+
+export async function getAllTickets(): Promise<SupportTicket[]> {
+    const ticketsCol = collection(db, 'tickets');
+    const ticketSnapshot = await getDocs(ticketsCol);
+    const tickets = ticketSnapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+    } as SupportTicket));
+     return tickets.sort((a, b) => {
+        const aTime = (a.createdAt as any)?.seconds ?? a.createdAt;
+        const bTime = (b.createdAt as any)?.seconds ?? b.createdAt;
+        return bTime - aTime;
+    });
+}
+
+export async function updateTicketStatus(ticketId: string, status: SupportTicket['status']) {
+    const ticketRef = doc(db, 'tickets', ticketId);
+    await updateDoc(ticketRef, { status });
 }

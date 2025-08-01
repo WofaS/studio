@@ -1,3 +1,4 @@
+
 import {
   Card,
   CardContent,
@@ -14,17 +15,18 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import type { Transaction, User, Ticket } from '@/lib/types';
-import { Briefcase, Users, Ticket, DollarSign } from 'lucide-react';
+import type { Transaction, UserProfile, SupportTicket as Ticket } from '@/lib/types';
+import { Briefcase, Users, Ticket as TicketIcon, DollarSign } from 'lucide-react';
 import { Suspense } from 'react';
+import { getUsers, getAllTickets } from '@/lib/firebase/firestore';
 
 // NOTE: This will be replaced with actual data fetching from Firestore.
 const transactions: Transaction[] = [];
-const users: User[] = [];
-const tickets: Ticket[] = [];
 
 
-function DashboardCards() {
+async function DashboardCards() {
+  const users = await getUsers();
+  const tickets = await getAllTickets();
   const totalRevenue = transactions.reduce(
     (acc, t) => (t.status === 'Completed' ? acc + t.amount : acc),
     0
@@ -39,7 +41,7 @@ function DashboardCards() {
         </CardHeader>
         <CardContent>
           <div className="text-2xl font-bold">
-            ${totalRevenue.toLocaleString()}
+            GH₵{totalRevenue.toLocaleString()}
           </div>
           <p className="text-xs text-muted-foreground">
             Based on all completed transactions
@@ -63,7 +65,7 @@ function DashboardCards() {
           <CardTitle className="text-sm font-medium">
             Open Support Tickets
           </CardTitle>
-          <Ticket className="h-4 w-4 text-muted-foreground" />
+          <TicketIcon className="h-4 w-4 text-muted-foreground" />
         </CardHeader>
         <CardContent>
           <div className="text-2xl font-bold">
@@ -128,7 +130,7 @@ function RecentTransactions() {
                   <TableCell>{transaction.shopper}</TableCell>
                   <TableCell>{transaction.agent}</TableCell>
                   <TableCell className="text-right">
-                    ${transaction.amount.toFixed(2)}
+                    GH₵{transaction.amount.toFixed(2)}
                   </TableCell>
                   <TableCell>
                     <Badge
@@ -158,7 +160,14 @@ function RecentTransactions() {
 export default function AdminDashboard() {
   return (
     <div className="grid gap-6">
-        <Suspense fallback={<div>Loading stats...</div>}>
+        <Suspense fallback={
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <Card><CardHeader><CardTitle>Loading...</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">...</div></CardContent></Card>
+            <Card><CardHeader><CardTitle>Loading...</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">...</div></CardContent></Card>
+            <Card><CardHeader><CardTitle>Loading...</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">...</div></CardContent></Card>
+            <Card><CardHeader><CardTitle>Loading...</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">...</div></CardContent></Card>
+          </div>
+        }>
             <DashboardCards />
         </Suspense>
         <Suspense fallback={<div>Loading transactions...</div>}>

@@ -1,4 +1,5 @@
 
+
 export type ShoppingListItem = {
   id: string;
   name: string;
@@ -44,6 +45,7 @@ export type User = {
     avatar: string;
 };
 
+// Kept for backwards compatibility if needed, but UserProfile in use-auth is primary
 export type Ticket = {
     id: string;
     subject: string;
@@ -52,6 +54,19 @@ export type Ticket = {
     lastUpdate: string;
 }
 
+export type SupportTicket = {
+  id: string;
+  userId: string;
+  subject: string;
+  message: string;
+  status: 'Open' | 'In Progress' | 'Closed';
+  createdAt: {
+    seconds: number;
+    nanoseconds: number;
+  } | number;
+}
+
+
 export type ChatMessage = {
     name: string;
     message: string;
@@ -59,3 +74,5 @@ export type ChatMessage = {
     isSender: boolean;
     avatar: string;
 }
+
+export type { UserProfile } from '@/hooks/use-auth';
