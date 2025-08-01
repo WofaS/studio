@@ -115,26 +115,29 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const router = useRouter();
   const { user, userProfile, loading, logout } = useAuth();
 
-  // This hook ensures the user is on the correct dashboard for their role.
   React.useEffect(() => {
     if (loading) {
       return; // Wait until authentication state is resolved
     }
 
-    if (!userProfile) {
-      // If loading is done and there's no user, redirect to login
+    if (!user) {
       router.push('/login');
       return;
     }
 
-    const rolePath = `/${userProfile.role.toLowerCase()}`;
-    
-    // If the user is on a dashboard path that doesn't match their role, redirect them.
-    // The profile page is a shared exception.
-    if (!pathname.startsWith(rolePath) && !pathname.startsWith('/profile')) {
-      router.push(rolePath);
+    // This is the safety net redirect logic.
+    if (userProfile) {
+      const rolePath = `/${userProfile.role.toLowerCase()}`;
+      // Allow access to the shared profile page.
+      if (pathname.startsWith('/profile')) {
+        return;
+      }
+      // If user is not on their designated dashboard, redirect them.
+      if (!pathname.startsWith(rolePath)) {
+        router.push(rolePath);
+      }
     }
-  }, [userProfile, loading, pathname, router]);
+  }, [user, userProfile, loading, pathname, router]);
 
   if (loading || !user || !userProfile) {
     return (

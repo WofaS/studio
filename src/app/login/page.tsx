@@ -18,7 +18,6 @@ import { Label } from "@/components/ui/label";
 import { DiBuyLogo } from "@/components/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2 } from "lucide-react";
-import { auth } from "@/lib/firebase/auth";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -30,13 +29,13 @@ export default function LoginPage() {
   const [googleLoading, setGoogleLoading] = useState(false);
   
   // This effect will run when the userProfile from the context is updated
-  // and will perform the redirect.
+  // and will perform the redirect. It only runs when auth is no longer loading.
   useEffect(() => {
-    if (userProfile) {
+    if (!authLoading && userProfile) {
       const rolePath = `/${userProfile.role.toLowerCase()}`;
       router.push(rolePath);
     }
-  }, [userProfile, router]);
+  }, [userProfile, authLoading, router]);
 
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -44,21 +43,21 @@ export default function LoginPage() {
     setLoading(true);
     setError('');
     try {
-      // The onAuthStateChanged listener in useAuth will now handle setting the
+      // The onAuthStateChanged listener in useAuth will handle setting the
       // user profile and triggering the useEffect hook above for redirection.
       await login(email, password);
     } catch (err: any) {
       setError(err.message || 'Failed to login.');
       setLoading(false);
     }
+    // Don't setLoading(false) on success, because the page will be redirecting
   }
 
   const handleGoogleLogin = async () => {
     setGoogleLoading(true);
     setError('');
     try {
-        auth.useDeviceLanguage();
-        // The onAuthStateChanged listener will handle the redirection.
+        // The onAuthStateChanged listener will handle the redirection via the useEffect hook
         await loginWithGoogle();
     } catch (err: any) {
         console.error("Google Login Error:", err);

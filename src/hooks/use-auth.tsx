@@ -41,7 +41,7 @@ interface AuthContextType {
   signup: (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone?: string) => Promise<any>;
   logout: () => Promise<any>;
   sendPasswordReset: (email: string) => Promise<any>;
-  loginWithGoogle: () => Promise<void>;
+  loginWithGoogle: () => Promise<UserProfile>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -72,24 +72,30 @@ const createUserProfileDocument = async (user: User, additionalData: Partial<Use
     }
 }
 
-const fetchUserProfile = async (user: User): Promise<UserProfile> => {
-    // Force refresh the token to get the latest custom claims.
-    const tokenResult = await user.getIdTokenResult(true);
-    const role = (tokenResult.claims.role || 'Shopper') as 'Shopper' | 'Agent' | 'Admin';
-    
-    const userRef = doc(db, 'users', user.uid);
-    const snapshot = await getDoc(userRef);
+const fetchUserProfile = async (user: User): Promise<UserProfile | null> => {
+    try {
+        // Force refresh the token to get the latest custom claims.
+        const tokenResult = await user.getIdTokenResult(true);
+        const role = (tokenResult.claims.role || 'Shopper') as 'Shopper' | 'Agent' | 'Admin';
+        
+        const userRef = doc(db, 'users', user.uid);
+        const snapshot = await getDoc(userRef);
 
-    if (snapshot.exists()) {
-        const dbProfile = snapshot.data();
-        return { ...dbProfile, role } as UserProfile;
-    } else {
-        // This case should ideally not be hit if profiles are created on signup.
-        // But as a fallback, create a profile.
-        await createUserProfileDocument(user, { role });
-        const newSnapshot = await getDoc(userRef);
-        const dbProfile = newSnapshot.data();
-        return { ...dbProfile, role } as UserProfile;
+        if (snapshot.exists()) {
+            const dbProfile = snapshot.data();
+            // Ensure the role from the token is merged with the DB profile
+            return { ...dbProfile, role } as UserProfile;
+        } else {
+            // This case might happen if a user was created in Auth but not Firestore.
+            // Let's create their profile now.
+            await createUserProfileDocument(user, { role });
+            const newSnapshot = await getDoc(userRef);
+            const dbProfile = newSnapshot.data();
+            return { ...dbProfile, role } as UserProfile;
+        }
+    } catch(error) {
+        console.error("Error fetching user profile:", error);
+        return null;
     }
 }
 
@@ -100,6 +106,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true);
 
   const handleAuthChange = useCallback(async (userAuth: User | null) => {
+    setLoading(true);
     if (userAuth) {
       const profile = await fetchUserProfile(userAuth);
       setUserProfile(profile);
@@ -117,18 +124,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [handleAuthChange]);
 
   const login = async (email: string, pass: string): Promise<void> => {
-    // `onAuthStateChanged` will handle setting user state. We just need to sign in.
     await signInWithEmailAndPassword(auth, email, pass);
+    // onAuthStateChanged will handle the state update
   };
 
   const signup = async (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone: string = '') => {
     const userCredential = await createUserWithEmailAndPassword(auth, email, pass);
     const { user } = userCredential;
     await updateProfile(user, { displayName: name });
-    // IMPORTANT: Create profile *before* setting role to avoid race conditions
+    
     await createUserProfileDocument(user, { role, phone });
     
-    // For a new signup, the user sets their own role.
     const response = await fetch('/api/set-role', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -137,12 +143,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     if (!response.ok) {
         const errorData = await response.json();
-        // Clean up created user if role setting fails
         await user.delete();
         throw new Error(errorData.error || 'Failed to set user role during signup.');
     }
     
-    // `onAuthStateChanged` will be triggered and handle the rest.
+    // onAuthStateChanged will trigger and handle the rest.
     return userCredential;
   };
 
@@ -154,7 +159,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return sendPasswordResetEmail(auth, email);
   }
 
-  const loginWithGoogle = async (): Promise<void> => {
+  const loginWithGoogle = async (): Promise<UserProfile> => {
     auth.useDeviceLanguage();
     const provider = new GoogleAuthProvider();
     const userCredential = await signInWithPopup(auth, provider);
@@ -164,7 +169,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     if (!snapshot.exists()) {
         await createUserProfileDocument(user, { role: 'Shopper' });
-        // Set the role for the new Google user
         await fetch('/api/set-role', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -172,7 +176,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         });
     }
     
-    // `onAuthStateChanged` will be triggered by `signInWithPopup` and handle the rest.
+    // After sign-in and potential profile creation, fetch the complete profile
+    const profile = await fetchUserProfile(user);
+    if (!profile) {
+      throw new Error("Could not fetch user profile after Google sign-in.");
+    }
+    
+    // Also update the context state immediately
+    setUserProfile(profile);
+    setUser(user);
+
+    return profile;
   }
 
   const value = {
@@ -181,7 +195,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     loading,
     login,
     signup,
-    logout,
+logout,
     sendPasswordReset,
     loginWithGoogle,
   };
