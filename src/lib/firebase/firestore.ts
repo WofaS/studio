@@ -234,23 +234,23 @@ export function getDisputedLists(
 
 // ===== SUPPORT TICKET FUNCTIONS =====
 
-export async function createSupportTicket(ticketData: Omit<SupportTicket, 'id' | 'createdAt'>, files: FileList | null) {
-    const mediaUrls = [];
+export async function createSupportTicket(ticketData: Omit<SupportTicket, 'id' | 'createdAt' | 'responses' | 'mediaUrls'>, files: FileList | null) {
+    let mediaUrls: string[] = [];
     if (files && files.length > 0) {
-        for (const file of Array.from(files)) {
-            const url = await uploadFile(file, `tickets/${ticketData.userId}`);
-            mediaUrls.push(url);
-        }
+        const uploadPromises = Array.from(files).map(file => uploadFile(file, `tickets/${ticketData.userId}`));
+        mediaUrls = await Promise.all(uploadPromises);
     }
 
     const ticketsCol = collection(db, 'tickets');
     const docRef = await addDoc(ticketsCol, {
         ...ticketData,
         mediaUrls,
+        responses: [],
         createdAt: serverTimestamp()
     });
     return docRef.id;
 }
+
 
 export function getTicketsForUser(
     userId: string,
@@ -310,12 +310,10 @@ export async function addTicketResponse(
     responseData: { senderId: string; senderName: string; message: string; },
     files: FileList | null
 ) {
-    const mediaUrls = [];
+    let mediaUrls: string[] = [];
     if (files && files.length > 0) {
-        for (const file of Array.from(files)) {
-            const url = await uploadFile(file, `tickets/${ticketId}`);
-            mediaUrls.push(url);
-        }
+       const uploadPromises = Array.from(files).map(file => uploadFile(file, `tickets/${ticketId}`));
+       mediaUrls = await Promise.all(uploadPromises);
     }
 
     const ticketRef = doc(db, 'tickets', ticketId);
