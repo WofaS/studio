@@ -1,8 +1,9 @@
 
+
 'use client';
 import type { SupportTicket } from '@/lib/types';
 import { useAuth } from '@/hooks/use-auth';
-import { Loader2, Wand2 } from 'lucide-react';
+import { Loader2, Wand2, Paperclip, Image as ImageIcon, Video, File, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { format, formatRelative } from 'date-fns';
@@ -15,6 +16,7 @@ import { Textarea } from './ui/textarea';
 import { useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { suggestReply } from '@/ai/flows/suggest-reply-flow';
+import { Input } from './ui/input';
 
 type TicketWithUserData = SupportTicket & {
     userName?: string;
@@ -25,7 +27,7 @@ type TicketWithUserData = SupportTicket & {
 type TicketAccordionProps = {
   tickets: TicketWithUserData[];
   onStatusChange?: (ticketId: string, newStatus: SupportTicket['status']) => void;
-  onReply?: (ticketId: string, replyText: string) => void;
+  onReply?: (ticketId: string, replyText: string, files: FileList | null) => void;
 };
 
 function formatDate(timestamp: any) {
@@ -43,10 +45,32 @@ function formatDateTime(timestamp: any) {
   return formatRelative(date, new Date());
 }
 
+function MediaPreview({ url }: { url: string }) {
+    const isImage = /\.(jpg|jpeg|png|gif)$/i.test(url);
+    const isVideo = /\.(mp4|webm|ogg)$/i.test(url);
+
+    return (
+        <div className="mt-2">
+            {isImage ? (
+                <a href={url} target="_blank" rel="noopener noreferrer">
+                    <img src={url} alt="Attachment" className="max-w-xs rounded-md" />
+                </a>
+            ) : isVideo ? (
+                <video controls src={url} className="max-w-xs rounded-md" />
+            ) : (
+                <a href={url} target="_blank" rel="noopener noreferrer" className="text-primary underline flex items-center gap-2">
+                    <File className="h-4 w-4" />
+                    View Attachment
+                </a>
+            )}
+        </div>
+    );
+}
 
 function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: TicketWithUserData, onStatusChange?: TicketAccordionProps['onStatusChange'], onReply?: TicketAccordionProps['onReply']}) {
   const { toast } = useToast();
   const [reply, setReply] = useState('');
+  const [attachments, setAttachments] = useState<FileList | null>(null);
   const [replyLoading, setReplyLoading] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [statusLoading, setStatusLoading] = useState(false);
@@ -77,8 +101,9 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
   const handleSendReply = async () => {
     if (!reply.trim() || !onReply) return;
     setReplyLoading(true);
-    await onReply(ticket.id, reply);
+    await onReply(ticket.id, reply, attachments);
     setReply('');
+    setAttachments(null);
     setReplyLoading(false);
   };
 
@@ -93,33 +118,38 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
     { 
         senderName: isAdmin ? ticket.userName : 'You', 
         message: ticket.message, 
-        createdAt: ticket.createdAt 
+        createdAt: ticket.createdAt,
+        mediaUrls: ticket.mediaUrls || [],
     },
     ...(ticket.responses || []).map(r => ({
         senderName: r.senderName,
         message: r.message,
-        createdAt: r.createdAt
+        createdAt: r.createdAt,
+        mediaUrls: r.mediaUrls || [],
     }))
   ].sort((a, b) => (a.createdAt as number) - (b.createdAt as number));
 
   return (
-    <div className={cn("grid gap-6 pt-2", isAdmin && "md:grid-cols-3")}>
-        {/* Left Side: Conversation */}
-        <div className="md:col-span-2 space-y-4">
+    <div className="flex flex-col gap-6 pt-2">
+        {/* Conversation */}
+        <div className="space-y-4">
             <h3 className="font-semibold text-sm">Conversation</h3>
-            <div className="space-y-4 max-h-60 overflow-y-auto pr-2 border rounded-md p-4 bg-muted/50">
+            <div className="space-y-4 max-h-96 overflow-y-auto pr-2 border rounded-md p-4 bg-muted/50">
                 {allMessages.length > 0 ? (
                     allMessages.map((res, index) => (
                         <div key={index} className="flex gap-3">
                             <Avatar className="h-8 w-8">
-                                <AvatarFallback>{res.senderName.charAt(0)}</AvatarFallback>
+                                <AvatarFallback>{res.senderName?.charAt(0)}</AvatarFallback>
                             </Avatar>
                             <div className="flex-1">
                                 <div className="flex items-center justify-between">
                                     <p className="font-semibold text-sm">{res.senderName}</p>
                                     <p className="text-xs text-muted-foreground">{formatDateTime(res.createdAt)}</p>
                                 </div>
-                                <p className="text-sm mt-1">{res.message}</p>
+                                <p className="text-sm mt-1 whitespace-pre-wrap">{res.message}</p>
+                                <div className="flex flex-wrap gap-2 mt-2">
+                                    {res.mediaUrls.map(url => <MediaPreview key={url} url={url} />)}
+                                </div>
                             </div>
                         </div>
                     ))
@@ -129,9 +159,10 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
             </div>
         </div>
 
-        {/* Right Side: Actions (Admin only) */}
+        {/* Actions (Admin only) */}
         {isAdmin && onReply && onStatusChange && (
-            <div className="md:col-span-1 space-y-4">
+            <div className="space-y-4">
+                 <Separator />
                 <div className="space-y-2">
                     <div className="flex justify-between items-center">
                         <h3 className="font-semibold text-sm">Your Reply</h3>
@@ -146,10 +177,28 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
                         value={reply}
                         onChange={(e) => setReply(e.target.value)}
                     />
-                    <Button onClick={handleSendReply} disabled={replyLoading || !reply.trim()} className="w-full">
-                        {replyLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        Send Reply
-                    </Button>
+                     <div className="flex items-center justify-between gap-4">
+                        <div className="flex items-center gap-2">
+                            <Input id={`file-upload-${ticket.id}`} type="file" multiple className="hidden" onChange={(e) => setAttachments(e.target.files)} />
+                            <Button asChild variant="outline" size="sm">
+                                <label htmlFor={`file-upload-${ticket.id}`}>
+                                <Paperclip className="mr-2 h-4 w-4" /> Attach Files
+                                </label>
+                            </Button>
+                            {attachments && Array.from(attachments).map(file => (
+                               <Badge key={file.name} variant="secondary" className="flex items-center gap-1">
+                                    {file.type.startsWith('image/') && <ImageIcon className="h-3 w-3" />}
+                                    {file.type.startsWith('video/') && <Video className="h-3 w-3" />}
+                                    <span className="truncate max-w-[100px]">{file.name}</span>
+                                    <button onClick={() => setAttachments(null)}><X className="h-3 w-3" /></button>
+                                </Badge>
+                            ))}
+                        </div>
+                        <Button onClick={handleSendReply} disabled={replyLoading || !reply.trim()} className="w-fit">
+                            {replyLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                            Send Reply
+                        </Button>
+                    </div>
                 </div>
 
                 <Separator />
@@ -158,7 +207,7 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
                     <h3 className="font-semibold text-sm">Ticket Status</h3>
                     {statusLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : (
                         <Select value={ticket.status} onValueChange={handleStatusChange}>
-                            <SelectTrigger>
+                            <SelectTrigger className="w-full md:w-1/3">
                                 <SelectValue placeholder="Select status" />
                             </SelectTrigger>
                             <SelectContent>

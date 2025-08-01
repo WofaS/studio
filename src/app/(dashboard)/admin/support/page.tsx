@@ -87,7 +87,7 @@ export default function ManageTicketsPage() {
     }, []); // Run only on mount
 
 
-  const handleReply = async (ticketId: string, replyText: string) => {
+  const handleReply = async (ticketId: string, replyText: string, files: FileList | null) => {
     if (!user) {
       toast({ variant: 'destructive', title: 'Not authenticated' });
       return;
@@ -97,7 +97,7 @@ export default function ManageTicketsPage() {
         senderId: user.uid,
         senderName: user.displayName || 'Admin',
         message: replyText,
-      });
+      }, files);
       toast({ title: 'Reply sent!' });
     } catch (error) {
       console.error('Error sending reply:', error);

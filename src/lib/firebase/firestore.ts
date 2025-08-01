@@ -2,7 +2,8 @@
 
 import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp, arrayUnion, runTransaction, getDoc } from "firebase/firestore";
 import { app } from "./config";
-import type { ShoppingList, SupportTicket, ChatMessage, UserProfile } from "@/lib/types";
+import type { ShoppingList, SupportTicket, ChatMessage, UserProfile, TicketResponse } from "@/lib/types";
+import { uploadFile } from "./storage";
 
 const db = getFirestore(app);
 
@@ -233,10 +234,19 @@ export function getDisputedLists(
 
 // ===== SUPPORT TICKET FUNCTIONS =====
 
-export async function createSupportTicket(ticketData: Omit<SupportTicket, 'id' | 'createdAt'>) {
+export async function createSupportTicket(ticketData: Omit<SupportTicket, 'id' | 'createdAt'>, files: FileList | null) {
+    const mediaUrls = [];
+    if (files && files.length > 0) {
+        for (const file of Array.from(files)) {
+            const url = await uploadFile(file, `tickets/${ticketData.userId}`);
+            mediaUrls.push(url);
+        }
+    }
+
     const ticketsCol = collection(db, 'tickets');
     const docRef = await addDoc(ticketsCol, {
         ...ticketData,
+        mediaUrls,
         createdAt: serverTimestamp()
     });
     return docRef.id;
@@ -295,11 +305,24 @@ export async function updateTicketStatus(ticketId: string, status: SupportTicket
     await updateDoc(ticketRef, { status });
 }
 
-export async function addTicketResponse(ticketId: string, responseData: { senderId: string; senderName: string; message: string; }) {
+export async function addTicketResponse(
+    ticketId: string, 
+    responseData: { senderId: string; senderName: string; message: string; },
+    files: FileList | null
+) {
+    const mediaUrls = [];
+    if (files && files.length > 0) {
+        for (const file of Array.from(files)) {
+            const url = await uploadFile(file, `tickets/${ticketId}`);
+            mediaUrls.push(url);
+        }
+    }
+
     const ticketRef = doc(db, 'tickets', ticketId);
     await updateDoc(ticketRef, {
         responses: arrayUnion({
             ...responseData,
+            mediaUrls,
             createdAt: Timestamp.now()
         })
     });

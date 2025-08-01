@@ -62,6 +62,7 @@ export type TicketResponse = {
     senderName: string;
     message: string;
     createdAt: Timestamp;
+    mediaUrls?: string[];
 }
 
 export type SupportTicket = {
@@ -72,6 +73,7 @@ export type SupportTicket = {
   status: 'Open' | 'In Progress' | 'Closed';
   createdAt: Timestamp | number;
   responses?: TicketResponse[];
+  mediaUrls?: string[];
 }
 
 

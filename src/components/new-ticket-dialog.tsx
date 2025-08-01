@@ -31,9 +31,11 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/use-auth';
 import { createSupportTicket } from '@/lib/firebase/firestore';
-import { Loader2, Check, ChevronsUpDown } from 'lucide-react';
+import { Loader2, Check, ChevronsUpDown, Paperclip, X, ImageIcon, Video } from 'lucide-react';
 import type { SupportTicket } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { Input } from './ui/input';
+import { Badge } from './ui/badge';
 
 const ticketSchema = z.object({
   subject: z.string().min(5, 'Subject must be at least 5 characters.'),
@@ -66,6 +68,7 @@ export function NewTicketDialog({
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const [attachments, setAttachments] = useState<FileList | null>(null);
 
 
   const form = useForm<z.infer<typeof ticketSchema>>({
@@ -94,12 +97,13 @@ export function NewTicketDialog({
             status: 'Open' as const,
         };
         
-        const newTicketId = await createSupportTicket(newTicketData);
+        const newTicketId = await createSupportTicket(newTicketData, attachments);
 
         const createdTicket: SupportTicket = {
             ...newTicketData,
             id: newTicketId,
             createdAt: Date.now(),
+            mediaUrls: [], // Placeholder, actual URLs are on the server
         };
         
         toast({
@@ -109,6 +113,7 @@ export function NewTicketDialog({
         onSuccess(createdTicket);
         onOpenChange(false);
         form.reset();
+        setAttachments(null);
 
     } catch (error) {
       console.error('Error creating ticket:', error);
@@ -129,7 +134,7 @@ export function NewTicketDialog({
             <DialogHeader>
                 <DialogTitle>Create a New Support Ticket</DialogTitle>
                 <DialogDescription>
-                    Describe your issue and our support team will get back to you.
+                    Describe your issue and our support team will get back to you. Attach any relevant files.
                 </DialogDescription>
             </DialogHeader>
             <Form {...form}>
@@ -218,6 +223,25 @@ export function NewTicketDialog({
                     )}
                 />
                 
+                <FormItem>
+                    <FormLabel>Attachments</FormLabel>
+                    <FormControl>
+                        <Input id="file-upload" type="file" multiple onChange={(e) => setAttachments(e.target.files)} />
+                    </FormControl>
+                     {attachments && (
+                        <div className="flex flex-wrap gap-2 mt-2">
+                           {Array.from(attachments).map(file => (
+                               <Badge key={file.name} variant="secondary" className="flex items-center gap-1">
+                                    {file.type.startsWith('image/') && <ImageIcon className="h-3 w-3" />}
+                                    {file.type.startsWith('video/') && <Video className="h-3 w-3" />}
+                                    <span className="truncate max-w-[100px]">{file.name}</span>
+                                    <button onClick={() => setAttachments(null)}><X className="h-3 w-3" /></button>
+                                </Badge>
+                            ))}
+                        </div>
+                    )}
+                </FormItem>
+
                 <DialogFooter>
                     <DialogClose asChild>
                         <Button type="button" variant="outline">
