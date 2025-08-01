@@ -1,6 +1,6 @@
 
 
-import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp, arrayUnion, runTransaction } from "firebase/firestore";
+import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp, arrayUnion, runTransaction, getDoc } from "firebase/firestore";
 import { app } from "./config";
 import type { ShoppingList, SupportTicket, ChatMessage, UserProfile } from "@/lib/types";
 
@@ -51,6 +51,10 @@ export async function updateShoppingListStatus(listId: string, status: ShoppingL
     const listRef = doc(db, 'lists', listId);
     // If cancelling, and budget has been paid, open a dispute automatically.
     const listSnap = await getDoc(listRef);
+    if (!listSnap.exists()) {
+        console.error(`List with id ${listId} does not exist.`);
+        return;
+    }
     const listData = listSnap.data() as ShoppingList;
 
     const updateData: Partial<ShoppingList> = { status };
@@ -73,6 +77,10 @@ export function getShoppingListsForShopper(
   callback: (lists: ShoppingList[]) => void,
   onError: (error: Error) => void
 ) {
+  if (!shopperId) {
+    onError(new Error("Shopper ID is not provided."));
+    return () => {};
+  }
   const listsCol = collection(db, 'lists');
   const q = query(
     listsCol,
@@ -129,6 +137,10 @@ export function getShoppingListsForAgent(
     callback: (lists: ShoppingList[]) => void,
     onError: (error: Error) => void
 ) {
+    if (!agentId) {
+        onError(new Error("Agent ID is not provided."));
+        return () => {};
+    }
     const listsCol = collection(db, 'lists');
     const q = query(
         listsCol,
@@ -235,6 +247,10 @@ export function getTicketsForUser(
     callback: (tickets: SupportTicket[]) => void,
     onError: (error: Error) => void
 ) {
+     if (!userId) {
+        onError(new Error("User ID is not provided."));
+        return () => {};
+    }
     const ticketsCol = collection(db, 'tickets');
     const q = query(ticketsCol, where("userId", "==", userId), orderBy('createdAt', 'desc'));
 
@@ -273,7 +289,7 @@ export async function addTicketResponse(ticketId: string, responseData: { sender
     await updateDoc(ticketRef, {
         responses: arrayUnion({
             ...responseData,
-            createdAt: serverTimestamp()
+            createdAt: Timestamp.now()
         })
     });
 }
