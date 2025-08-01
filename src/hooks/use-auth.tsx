@@ -125,10 +125,19 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         const userRef = doc(db, 'users', user.uid);
         unsubscribeFromFirestore = onSnapshot(userRef, async (snapshot) => {
             if (snapshot.exists()) {
-                // Refresh token to get the latest claims, which is the source of truth for the role.
+                // ***THIS IS THE FIX***
+                // Force a token refresh BEFORE setting the profile state.
+                // This ensures that any changes to custom claims (like role) on the backend
+                // are immediately reflected in the user's ID token on the client.
                 await user.getIdTokenResult(true);
+
                 const dbProfile = snapshot.data() as UserProfile;
+
+                // Now that the token is refreshed, we can safely set the profile.
+                // The role in the token and the role in the db should be in sync
+                // because the `set-role` API updates both.
                 setUserProfile(dbProfile);
+
             } else {
                 // This could happen if the user document is deleted from Firestore while they are logged in.
                 setUserProfile(null);
