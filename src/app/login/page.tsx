@@ -28,8 +28,8 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   
-  const handleRedirect = (role: UserProfile['role']) => {
-    const rolePath = `/${role.toLowerCase()}`;
+  const handleRedirect = (profile: UserProfile) => {
+    const rolePath = `/${profile.role.toLowerCase()}`;
     router.push(rolePath);
   }
 
@@ -37,7 +37,7 @@ export default function LoginPage() {
   // and navigates to the login page.
   useEffect(() => {
     if (!authLoading && userProfile) {
-      handleRedirect(userProfile.role);
+      handleRedirect(userProfile);
     }
   }, [userProfile, authLoading, router]);
 
@@ -47,7 +47,7 @@ export default function LoginPage() {
     setLoading(true);
     setError('');
     try {
-      const profile = await login(email, password);
+      await login(email, password);
       // The useEffect above will handle the redirect once userProfile is set.
     } catch (err: any) {
       setError(err.message || 'Failed to login.');
@@ -60,7 +60,7 @@ export default function LoginPage() {
     setGoogleLoading(true);
     setError('');
     try {
-        const profile = await loginWithGoogle();
+        await loginWithGoogle();
         // The useEffect above will handle the redirect once userProfile is set.
     } catch (err: any) {
         console.error("Google Login Error:", err);
@@ -73,7 +73,7 @@ export default function LoginPage() {
   const showSpinner = loading || googleLoading || authLoading;
 
   // Don't render the form if we are still checking auth state and might redirect.
-  if (authLoading && !userProfile) {
+  if (authLoading || (!authLoading && userProfile)) {
     return (
        <div className="flex items-center justify-center min-h-screen">
           <Loader2 className="h-8 w-8 animate-spin" />

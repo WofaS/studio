@@ -77,16 +77,20 @@ export function ShoppingLists({
       </CardHeader>
       <CardContent>
         {lists.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">
-                No lists to display. Create one to get started!
+            <div className="text-center py-12 text-muted-foreground">
+                <p className="mb-2 text-lg">No lists yet!</p>
+                <p>Create a new shopping list to get started.</p>
             </div>
         ) : (
-        <Accordion type="single" collapsible className="w-full" defaultValue={activeListId}>
+        <Accordion type="single" collapsible className="w-full" value={activeListId} onValueChange={(id) => {
+            const list = lists.find(l => l.id === id);
+            if (list && onSelectList) onSelectList(list);
+        }}>
             {lists.map((list) => (
-                <AccordionItem value={list.id} key={list.id} data-active={list.id === activeListId}>
+                <AccordionItem value={list.id} key={list.id} data-active={list.id === activeListId} className="border-b transition-colors hover:bg-muted/50 data-[active=true]:bg-muted/80">
                     <div className="flex items-center group pr-4" >
                         <AccordionTrigger 
-                            className="flex-1 hover:bg-accent/50 px-4 rounded-md transition-colors data-[state=open]:bg-accent/80 data-[active=true]:bg-accent"
+                            className="flex-1 px-4 rounded-md transition-colors"
                             onClick={() => handleTriggerClick(list)}
                         >
                             <div className="flex justify-between w-full items-center">
@@ -100,11 +104,11 @@ export function ShoppingLists({
                                     </span>
                                     <Badge
                                         className={cn(
-                                            list.status === 'Completed' && 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
-                                            list.status === 'In Progress' && 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
-                                            list.status === 'Pending' && 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200',
-                                            list.status === 'Cancelled' && 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
-                                            list.status === 'Assigned' && 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200',
+                                            list.status === 'Completed' && 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-200',
+                                            list.status === 'In Progress' && 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200',
+                                            list.status === 'Pending' && 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-200',
+                                            list.status === 'Cancelled' && 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-200',
+                                            list.status === 'Assigned' && 'bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200',
                                             "border-transparent"
                                         )}
                                     >
@@ -114,7 +118,7 @@ export function ShoppingLists({
                             </div>
                         </AccordionTrigger>
                         {list.status === 'Pending' && (
-                            <div className="flex items-center gap-1 transition-all">
+                            <div className="flex items-center gap-1 transition-all opacity-0 group-hover:opacity-100">
                                 <Button variant="ghost" size="icon" className="h-8 w-8 hover:text-primary" onClick={() => onEdit(list)}>
                                     <Pencil className="h-4 w-4" />
                                 </Button>
@@ -140,7 +144,7 @@ export function ShoppingLists({
                             </div>
                         )}
                     </div>
-                    <AccordionContent className="px-4 pt-2 pb-4 border-t bg-muted/20">
+                    <AccordionContent className="px-4 pt-2 pb-4 bg-background">
                         <div className="mb-4">
                            <p className="text-sm text-muted-foreground">Agent: <span className="font-medium text-foreground">{list.agentName || 'Unassigned'}</span></p>
                         </div>

@@ -53,19 +53,19 @@ type NavItem = {
   tooltip: string;
 };
 
-const navItems: Record<string, NavItem[]> = {
-  shopper: [
+const navItems: Record<UserProfile['role'], NavItem[]> = {
+  Shopper: [
     { href: '/shopper', icon: LayoutDashboard, label: 'Dashboard', tooltip: 'Dashboard' },
     { href: '/shopper/chat', icon: MessageSquare, label: 'Chat', tooltip: 'Chat' },
     { href: '/shopper/support', icon: Ticket, label: 'Support Tickets', tooltip: 'Support' },
   ],
-  agent: [
+  Agent: [
     { href: '/agent', icon: LayoutDashboard, label: 'Dashboard', tooltip: 'Dashboard' },
     { href: '/agent/jobs', icon: Briefcase, label: 'Available Jobs', tooltip: 'Jobs' },
     { href: '/agent/transactions', icon: Repeat, label: 'My Transactions', tooltip: 'Transactions' },
     { href: '/agent/support', icon: Ticket, label: 'Support Tickets', tooltip: 'Support' },
   ],
-  admin: [
+  Admin: [
     { href: '/admin', icon: LayoutDashboard, label: 'Dashboard', tooltip: 'Dashboard' },
     { href: '/admin/recommend', icon: Bot, label: 'AI Recommend', tooltip: 'AI Agent Recommendations' },
     { href: '/admin/users', icon: Users, label: 'Manage Users', tooltip: 'Users' },
@@ -73,13 +73,8 @@ const navItems: Record<string, NavItem[]> = {
   ],
 };
 
-function getRole(userProfile: UserProfile | null): keyof typeof navItems {
-    if (!userProfile) return 'shopper'; // Default role
-    return userProfile.role.toLowerCase() as keyof typeof navItems;
-}
 
-
-function getPageTitle(pathname: string, role: string): string {
+function getPageTitle(pathname: string, role: UserProfile['role']): string {
     if (pathname.includes('/profile')) return 'My Profile';
 
     const allNavItems = Object.values(navItems).flat();
@@ -139,24 +134,25 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
   }, [user, userProfile, loading, pathname, router]);
 
+
   if (loading || !user || !userProfile) {
     return (
-        <div className="flex items-center justify-center min-h-screen">
-             <div className="p-4 w-full max-w-7xl mx-auto">
-                <div className="flex gap-4">
-                    <Skeleton className="h-[95vh] w-16 rounded-lg" />
-                    <div className="flex-1 space-y-4">
-                        <Skeleton className="h-14 w-full rounded-lg" />
-                        <Skeleton className="h-[85vh] w-full rounded-lg" />
-                    </div>
-                </div>
+      <div className="flex items-center justify-center min-h-screen bg-muted/50">
+        <div className="p-4 w-full max-w-7xl mx-auto">
+          <div className="flex gap-4">
+            <Skeleton className="h-[95vh] w-16 rounded-lg bg-card" />
+            <div className="flex-1 space-y-4">
+              <Skeleton className="h-14 w-full rounded-lg bg-card" />
+              <Skeleton className="h-[85vh] w-full rounded-lg bg-card" />
             </div>
+          </div>
         </div>
-    )
+      </div>
+    );
   }
   
-  const role = getRole(userProfile);
-  const currentNavItems = navItems[role] || navItems.shopper;
+  const role = userProfile.role;
+  const currentNavItems = navItems[role];
   const pageTitle = getPageTitle(pathname, role);
 
 

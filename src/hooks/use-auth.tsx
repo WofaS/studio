@@ -38,11 +38,11 @@ interface AuthContextType {
   user: User | null;
   userProfile: UserProfile | null;
   loading: boolean;
-  login: (email: string, pass: string) => Promise<UserProfile>;
+  login: (email: string, pass: string) => Promise<void>;
   signup: (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone?: string) => Promise<UserCredential>;
   logout: () => Promise<any>;
   sendPasswordReset: (email: string) => Promise<any>;
-  loginWithGoogle: () => Promise<UserProfile>;
+  loginWithGoogle: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -127,15 +127,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return () => unsubscribe();
   }, [handleAuthChange]);
 
-  const login = async (email: string, pass: string): Promise<UserProfile> => {
+  const login = async (email: string, pass: string): Promise<void> => {
     const userCredential = await signInWithEmailAndPassword(auth, email, pass);
     const profile = await fetchUserProfile(userCredential.user);
     if (!profile) {
       throw new Error("Could not fetch user profile after login.");
     }
-    setUserProfile(profile); // Manually update state
+    // Manually update state to ensure reactivity, onAuthStateChanged will also fire
     setUser(userCredential.user);
-    return profile;
+    setUserProfile(profile);
   };
 
   const signup = async (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone: string = '') => {
@@ -169,7 +169,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return sendPasswordResetEmail(auth, email);
   }
 
-  const loginWithGoogle = async (): Promise<UserProfile> => {
+  const loginWithGoogle = async (): Promise<void> => {
     auth.useDeviceLanguage();
     const provider = new GoogleAuthProvider();
     const userCredential = await signInWithPopup(auth, provider);
@@ -193,10 +193,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
     
     // Also update the context state immediately
-    setUserProfile(profile);
     setUser(user);
-
-    return profile;
+    setUserProfile(profile);
   }
 
   const value = {
@@ -205,7 +203,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     loading,
     login,
     signup,
-logout,
+    logout,
     sendPasswordReset,
     loginWithGoogle,
   };
