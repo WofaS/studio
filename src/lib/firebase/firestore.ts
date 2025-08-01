@@ -47,7 +47,7 @@ export function getShoppingListsForShopper(
     onError: (error: Error) => void
 ) {
     const listsCol = collection(db, 'lists');
-    const q = query(listsCol, where("shopperId", "==", shopperId));
+    const q = query(listsCol, where("shopperId", "==", shopperId), orderBy("createdAt", "desc"));
 
     return onSnapshot(q, (snapshot) => {
         const lists = snapshot.docs.map(doc => ({
@@ -83,13 +83,16 @@ export function getTicketsForUser(
             ...doc.data()
         } as SupportTicket));
         callback(tickets);
-    }, onError);
+    }, (err) => {
+        console.error("Error in getTicketsForUser snapshot:", err);
+        onError(err);
+    });
 }
 
 
 export async function getAllTickets(): Promise<SupportTicket[]> {
     const ticketsCol = collection(db, 'tickets');
-     const q = query(ticketsCol, orderBy('createdAt', 'desc'));
+    const q = query(ticketsCol, orderBy('createdAt', 'desc'));
     const ticketSnapshot = await getDocs(q);
     const tickets = ticketSnapshot.docs.map(doc => ({
         id: doc.id,
