@@ -1,4 +1,4 @@
-:'use server';
+'use server';
 
 import { getAdminDb } from '@/lib/firebase/admin';
 import type { UserProfile, SupportTicket } from '@/lib/types';
