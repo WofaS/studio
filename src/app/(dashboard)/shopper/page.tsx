@@ -1,6 +1,4 @@
 
-
-
 'use client';
 import { Button } from '@/components/ui/button';
 import {
@@ -11,7 +9,6 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { ShoppingLists } from '@/components/shopping-lists';
-import { ChatInterface } from '@/components/chat-interface';
 import { PlusCircle, ShieldCheck, ShieldAlert, Loader2 } from 'lucide-react';
 import type { ShoppingList } from '@/lib/types';
 import { useAuth } from '@/hooks/use-auth';
@@ -61,15 +58,13 @@ export default function ShopperDashboard() {
   const [shoppingLists, setShoppingLists] = useState<ShoppingList[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorState, setErrorState] = useState<{ type: 'generic' | 'indexing'; message: string } | null>(null);
-  const [activeList, setActiveList] = useState<ShoppingList | null>(null);
-
-
+  
  useEffect(() => {
     if (!user?.uid) {
       setLoading(false);
       return;
     }
-  
+    
     setLoading(true);
 
     const unsubscribe = getShoppingListsForShopper(
@@ -77,16 +72,7 @@ export default function ShopperDashboard() {
       (lists) => {
         setShoppingLists(lists);
         setErrorState(null);
-
-        setActiveList(prevActiveList => {
-          if (!prevActiveList) {
-             return lists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled') || null;
-          }
-          const updatedActiveList = lists.find(l => l.id === prevActiveList.id);
-          return updatedActiveList || lists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled') || null;
-        });
-        
-        if (loading) setLoading(false);
+        setLoading(false);
       },
       (err: any) => {
         console.error("Error fetching shopping lists:", err);
@@ -101,7 +87,7 @@ export default function ShopperDashboard() {
     );
 
     return () => unsubscribe();
-  }, [user?.uid, loading]);
+  }, [user?.uid]);
 
 
   const handleDialogSuccess = () => {
@@ -119,10 +105,6 @@ export default function ShopperDashboard() {
   };
 
   const handleDelete = async (listId: string) => {
-    // If the list being deleted is the active one, reset activeList
-    if (activeList?.id === listId) {
-        setActiveList(null);
-    }
     try {
       await deleteShoppingList(listId);
       toast({
@@ -178,50 +160,43 @@ export default function ShopperDashboard() {
     return (
         <ShoppingLists
             title="My Shopping Lists"
-            description="Click on an assigned list to view the chat, or take action on a list."
+            description="A history of all your shopping requests. View details and take actions here."
             lists={shoppingLists}
             onEdit={handleEdit}
             onDelete={handleDelete}
-            onSelectList={setActiveList}
-            activeListId={activeList?.id}
         />
     )
   }
 
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-      <div className="lg:col-span-2 space-y-6">
+    <div className="space-y-6">
         <Card className="transform transition-all duration-300 hover:shadow-lg">
-          <CardHeader className="flex flex-row items-center justify-between">
+            <CardHeader className="flex flex-row items-center justify-between">
             <div>
-              <CardTitle>Welcome back, {shopperName}!</CardTitle>
-              <CardDescription>
+                <CardTitle>Welcome back, {shopperName}!</CardTitle>
+                <CardDescription>
                 Ready to create a new shopping list?
-              </CardDescription>
+                </CardDescription>
             </div>
             <Button onClick={handleCreateNew} className="transform hover:scale-105 transition-transform" disabled={!userProfile?.verified}>
                 <PlusCircle className="mr-2" />
                 New List
             </Button>
-          </CardHeader>
-          <CardContent>
+            </CardHeader>
+            <CardContent>
             <VerificationStatus />
-          </CardContent>
+            </CardContent>
         </Card>
         
         <NewListDialog
-          open={isDialogOpen}
-          onOpenChange={setIsDialogOpen}
-          onSuccess={handleDialogSuccess}
-          listToEdit={listToEdit}
+            open={isDialogOpen}
+            onOpenChange={setIsDialogOpen}
+            onSuccess={handleDialogSuccess}
+            listToEdit={listToEdit}
         />
         
         {renderContent()}
-      </div>
-      <div className="lg:col-span-1 sticky top-6">
-        <ChatInterface activeList={activeList} />
-      </div>
     </div>
   );
 }
