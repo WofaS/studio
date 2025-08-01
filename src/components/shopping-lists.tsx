@@ -92,17 +92,21 @@ export function ShoppingLists({
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {list.items.map(item => (
+                                {list.items.map(item => {
+                                    const quantity = item.quantity || 0;
+                                    const price = item.price || 0;
+                                    return (
                                     <TableRow key={item.id}>
                                         <TableCell>
                                             <p className="font-semibold">{item.name}</p>
                                             {item.description && <p className="text-xs text-muted-foreground">{item.description}</p>}
                                         </TableCell>
-                                        <TableCell className="text-center">{item.quantity}</TableCell>
-                                        <TableCell className="text-right">${item.price.toFixed(2)}</TableCell>
-                                        <TableCell className="text-right font-medium">${(item.quantity * item.price).toFixed(2)}</TableCell>
+                                        <TableCell className="text-center">{quantity}</TableCell>
+                                        <TableCell className="text-right">${price.toFixed(2)}</TableCell>
+                                        <TableCell className="text-right font-medium">${(quantity * price).toFixed(2)}</TableCell>
                                     </TableRow>
-                                ))}
+                                    )
+                                })}
                             </TableBody>
                         </Table>
                     </AccordionContent>
