@@ -171,30 +171,30 @@ export function ShoppingLists({
                                     <p className="font-semibold">{list.listName}</p>
                                     <p className="text-sm text-muted-foreground">{list.items.length} items &bull; Budget: GH₵{list.budget.toFixed(2)}</p>
                                 </div>
-                                <div className="flex items-center gap-4 pr-4">
-                                    <span className="text-sm text-muted-foreground hidden md:block">
-                                        {formatDate(list.createdAt)}
-                                    </span>
-                                     {isAgentView ? (
-                                        <StatusSelector list={list} onStatusUpdate={handleStatusUpdate} />
-                                     ) : (
-                                        <Badge
-                                            className={cn(
-                                                'text-xs',
-                                                list.status === 'Completed' && 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-200',
-                                                list.status === 'In Progress' && 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200',
-                                                list.status === 'Pending' && 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-200',
-                                                list.status === 'Cancelled' && 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-200',
-                                                list.status === 'Assigned' && 'bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200',
-                                                "border-transparent"
-                                            )}
-                                        >
-                                            {list.status}
-                                        </Badge>
-                                     )}
-                                </div>
                             </div>
                         </AccordionTrigger>
+                         <div className="flex items-center gap-4 pl-4">
+                            <span className="text-sm text-muted-foreground hidden md:block">
+                                {formatDate(list.createdAt)}
+                            </span>
+                            {isAgentView ? (
+                                <StatusSelector list={list} onStatusUpdate={handleStatusUpdate} />
+                            ) : (
+                                <Badge
+                                    className={cn(
+                                        'text-xs whitespace-nowrap',
+                                        list.status === 'Completed' && 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-200',
+                                        list.status === 'In Progress' && 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200',
+                                        list.status === 'Pending' && 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-200',
+                                        list.status === 'Cancelled' && 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-200',
+                                        list.status === 'Assigned' && 'bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200',
+                                        "border-transparent"
+                                    )}
+                                >
+                                    {list.status}
+                                </Badge>
+                            )}
+                        
                         {list.status === 'Pending' && !isAgentView && (
                             <div className="flex items-center gap-1 transition-all opacity-0 group-hover:opacity-100">
                                 <Button variant="ghost" size="icon" className="h-8 w-8 hover:text-primary" onClick={() => onEdit(list)}>
@@ -221,6 +221,7 @@ export function ShoppingLists({
                                 </AlertDialog>
                             </div>
                         )}
+                        </div>
                     </div>
                     <AccordionContent className="px-4 pt-2 pb-4 bg-background">
                          <div className="mb-4 flex flex-col md:flex-row md:justify-between">
