@@ -100,7 +100,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
-   const forceRefresh = useCallback(async () => {
+  const forceRefresh = useCallback(async () => {
     const currentUser = auth.currentUser;
     if (currentUser) {
       await currentUser.getIdToken(true);
@@ -129,9 +129,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const login = async (email: string, pass: string): Promise<UserProfile | null> => {
     const userCredential = await signInWithEmailAndPassword(auth, email, pass);
-    await userCredential.user.getIdToken(true);
     const profile = await fetchUserProfile(userCredential.user);
-    // State will be set by the onAuthStateChanged listener, but we return profile for immediate use.
     setUser(userCredential.user);
     setUserProfile(profile);
     return profile;

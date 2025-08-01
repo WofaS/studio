@@ -83,7 +83,7 @@ export function UserManagementTable({ users: initialUsers }: UserManagementTable
           u.uid === userId ? { ...u, role: newRole } : u
         )
       );
-
+      
       // CRITICAL FIX: Force a token and profile refresh for the currently logged-in admin
       // to ensure their claims are up-to-date for subsequent actions.
       await forceRefresh();
