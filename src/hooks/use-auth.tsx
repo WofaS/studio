@@ -22,7 +22,7 @@ import {
 } from 'firebase/auth';
 import { auth } from '@/lib/firebase/auth';
 import { db } from '@/lib/firebase/firestore';
-import { doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, getDoc, serverTimestamp, onSnapshot } from 'firebase/firestore';
 import type { UserProfile } from '@/lib/types';
 
 interface AuthContextType {
@@ -75,8 +75,14 @@ const fetchUserProfile = async (user: User): Promise<UserProfile | null> => {
 
         if (snapshot.exists()) {
             const dbProfile = snapshot.data();
-            // Ensure the role from the token is merged with the DB profile
-            return { ...dbProfile, role, verified: dbProfile.verified ?? false } as UserProfile;
+            // The role from the token is the source of truth for permissions.
+            // The role in the DB is for display and management. We sync them here.
+            if (dbProfile.role !== role) {
+                // If there's a mismatch, the token is the authority. Update Firestore.
+                await setDoc(userRef, { role: role }, { merge: true });
+                return { ...dbProfile, role, verified: dbProfile.verified ?? false } as UserProfile;
+            }
+            return { ...dbProfile, verified: dbProfile.verified ?? false } as UserProfile;
         } else {
             // This case might happen if a user was created in Auth but not Firestore.
             // Let's create their profile now.
@@ -100,23 +106,55 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const handleAuthChange = useCallback(async (userAuth: User | null) => {
-    setLoading(true);
-    if (userAuth) {
-      const profile = await fetchUserProfile(userAuth);
-      setUserProfile(profile);
-      setUser(userAuth);
-    } else {
-      setUserProfile(null);
-      setUser(null);
-    }
-    setLoading(false);
+  useEffect(() => {
+    // This listener handles the initial login state and any auth token changes.
+    const unsubscribeFromAuth = onAuthStateChanged(auth, async (userAuth) => {
+      if (userAuth) {
+        setUser(userAuth);
+        // Initial fetch of profile when auth state changes.
+        // The real-time listener below will handle subsequent updates.
+        await fetchUserProfile(userAuth); 
+      } else {
+        setUser(null);
+        setUserProfile(null);
+        setLoading(false);
+      }
+    });
+
+    return () => unsubscribeFromAuth();
   }, []);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, handleAuthChange);
-    return () => unsubscribe();
-  }, [handleAuthChange]);
+    // This listener handles real-time updates to the user's Firestore document.
+    let unsubscribeFromFirestore: () => void;
+    
+    if (user) {
+        setLoading(true);
+        const userRef = doc(db, 'users', user.uid);
+        unsubscribeFromFirestore = onSnapshot(userRef, async (snapshot) => {
+            if (snapshot.exists()) {
+                // Refresh token to get the latest claims, which is the source of truth for the role.
+                await user.getIdTokenResult(true);
+                const dbProfile = snapshot.data() as UserProfile;
+                setUserProfile(dbProfile);
+            } else {
+                // This could happen if the user document is deleted from Firestore while they are logged in.
+                setUserProfile(null);
+            }
+            setLoading(false);
+        }, (error) => {
+            console.error("Error listening to user profile:", error);
+            setUserProfile(null);
+            setLoading(false);
+        });
+    } else {
+        // No user, so no need to listen.
+        unsubscribeFromFirestore = () => {};
+    }
+
+    return () => unsubscribeFromFirestore();
+}, [user]);
+
 
   const login = async (email: string, pass: string): Promise<UserProfile | null> => {
     const userCredential = await signInWithEmailAndPassword(auth, email, pass);
