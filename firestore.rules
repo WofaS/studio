@@ -1,74 +1,99 @@
+
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    match /users/{userId} {
-      // Admins can read/write any user document
-      allow read, write: if request.auth.token.role == 'Admin';
-      // Users can read/write their own document
-      allow read, update: if request.auth.uid == userId;
-
-      // Admins can list all users
-      allow list: if request.auth.token.role == 'Admin';
+    // Helper function to check for Admin role
+    function isAdmin() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
     }
 
+    // Rules for the 'users' collection
+    match /users/{userId} {
+      // Admins can list and get any user profile.
+      // A user can get their own profile.
+      allow read: if isAdmin() || request.auth.uid == userId;
+      
+      // A user can create their own profile on signup.
+      allow create: if request.auth.uid == userId;
+
+      // Admins can update any user profile.
+      // A user can update their own profile (but not their role or verified status).
+      allow update: if isAdmin() || (request.auth.uid == userId && !('role' in request.resource.data) && !('verified' in request.resource.data));
+      
+      // No one can delete user profiles from the app.
+      allow delete: if false;
+    }
+
+    // Rules for the 'lists' collection
     match /lists/{listId} {
-      // CREATE: Any authenticated user can create a list for themselves.
+      // READ:
+      // - Admins can read any list.
+      // - Shoppers can read their own lists.
+      // - Agents can read lists assigned to them.
+      // - Any authenticated user can read pending lists.
+      allow get: if isAdmin()
+                  || (request.auth.uid == resource.data.shopperId)
+                  || (request.auth.uid == resource.data.agentId)
+                  || (resource.data.status == 'Pending' && request.auth != null);
+      
+      // LIST (QUERY):
+      // - Admins can query for disputed lists.
+      // - Agents can query for pending lists.
+      // - Logged-in users can query for lists by their shopperId or agentId.
+      allow list: if (isAdmin() && request.query.disputeOpen == true)
+                  || (request.auth.token.role == 'Agent' && request.query.status == 'Pending')
+                  || (request.auth.uid == request.query.shopperId)
+                  || (request.auth.uid == request.query.agentId);
+
+      // CREATE:
+      // A logged-in user can create a list for themselves.
       allow create: if request.auth.uid == request.resource.data.shopperId;
 
-      // READ:
-      // Admins can read any list.
-      // Shoppers can read their own lists.
-      // Agents can read lists assigned to them.
-      allow read: if request.auth.token.role == 'Admin'
-                  || request.auth.uid == resource.data.shopperId
-                  || request.auth.uid == resource.data.agentId;
-
       // UPDATE:
-      // Admins can update any list.
-      // Shoppers can update their own list IF it is still pending.
-      // Agents can update a list assigned to them.
-      allow update: if request.auth.token.role == 'Admin'
-                    || (request.auth.uid == resource.data.shopperId && resource.data.status == 'Pending')
-                    || (request.auth.uid == resource.data.shopperId && request.resource.data.disputeOpen == true && resource.data.disputeOpen == false) // Allow shopper to raise dispute
-                    || (request.auth.uid == resource.data.shopperId && request.resource.data.budgetPaid == true && resource.data.budgetPaid == false) // Allow shopper to pay budget
-                    || (request.auth.uid == resource.data.shopperId && request.resource.data.commissionPaid == true && resource.data.commissionPaid == false) // Allow shopper to pay commission
-                    || request.auth.uid == resource.data.agentId;
-
+      // - Shopper can update their own list if status is 'Pending'.
+      // - Shopper can update payment/dispute status if it's their list.
+      // - Agent can accept a pending list.
+      // - Agent can update status of their assigned list.
+      // - Admin can resolve disputes.
+      allow update: if (request.auth.uid == resource.data.shopperId && resource.data.status == 'Pending')
+                    || (request.auth.uid == resource.data.shopperId && ('budgetPaid' in request.resource.data || 'commissionPaid' in request.resource.data || 'disputeOpen' in request.resource.data))
+                    || (request.auth.token.role == 'Agent' && resource.data.status == 'Pending' && request.resource.data.agentId == request.auth.uid)
+                    || (request.auth.uid == resource.data.agentId && 'status' in request.resource.data)
+                    || (isAdmin() && 'disputeOpen' in request.resource.data);
 
       // DELETE:
-      // Admins can delete any list.
-      // Shoppers can delete their own list IF it is still pending.
-      allow delete: if request.auth.token.role == 'Admin'
-                    || (request.auth.uid == resource.data.shopperId && resource.data.status == 'Pending');
-      
-      // LIST (Query) Rules:
-      // Allow any authenticated user to see available jobs.
-      allow list: if request.auth != null && request.query.offset == 0 && request.query.limit <= 100 && request.query.orderBy.path == "createdAt" && request.query.orderBy.direction == "desc" && request.resource.data.status == "Pending";
-      // Allow users to query for their own lists (shoppers).
-      allow list: if request.auth.uid == request.query.filters[0].value;
-      // Allow users to query for disputed lists (admins).
-      allow list: if request.auth.token.role == 'Admin' && request.query.filters[0].value == true;
+      // A shopper can only delete their list if it's still 'Pending'.
+      allow delete: if request.auth.uid == resource.data.shopperId && resource.data.status == 'Pending';
     }
     
-    match /chats/{listId}/messages/{messageId} {
-      // Allow read/write for the shopper or the agent assigned to the list.
-      allow read, write: if get(/databases/$(database)/documents/lists/$(listId)).data.shopperId == request.auth.uid || get(/databases/$(database)/documents/lists/$(listId)).data.agentId == request.auth.uid;
-    }
-    
+    // Rules for the 'tickets' collection
     match /tickets/{ticketId} {
-      // Admins have full access to all tickets.
-      allow read, write, delete: if request.auth.token.role == 'Admin';
-      
-      // Users can manage their own tickets.
-      allow create: if request.auth.uid == request.resource.data.userId;
-      allow read, update: if request.auth.uid == resource.data.userId;
+      // Admins can read any ticket.
+      // Users can read their own tickets.
+      allow get: if isAdmin() || request.auth.uid == resource.data.userId;
 
-      // LIST (Query) Rules:
       // Admins can list all tickets.
       // Users can list their own tickets.
-      allow list: if request.auth.token.role == 'Admin' || request.auth.uid == request.query.filters[0].value;
+      allow list: if isAdmin() || request.auth.uid == request.query.userId;
+      
+      // Users can create tickets for themselves.
+      allow create: if request.auth.uid == request.resource.data.userId;
+
+      // Admins can update any ticket.
+      // Users can update their own tickets (e.g., adding a response).
+      allow update: if isAdmin() || request.auth.uid == resource.data.userId;
+
+      // No one can delete tickets from the app.
+      allow delete: if false;
+    }
+
+    // Rules for chat messages
+    match /chats/{listId}/messages/{messageId} {
+      // Only the shopper or the assigned agent can read/write messages in a chat.
+      allow read, write: if get(/databases/$(database)/documents/lists/$(listId)).data.shopperId == request.auth.uid
+                         || get(/databases/$(database)/documents/lists/$(listId)).data.agentId == request.auth.uid;
     }
   }
 }
