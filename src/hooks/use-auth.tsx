@@ -71,7 +71,7 @@ const createUserProfileDocument = async (user: User, additionalData: Partial<Use
 
 const fetchUserProfile = async (user: User): Promise<UserProfile | null> => {
     try {
-        await user.getIdToken(true); // Always refresh token before fetching profile
+        await user.getIdToken(true); // Always force refresh token before fetching profile
         const userRef = doc(db, 'users', user.uid);
         const snapshot = await getDoc(userRef);
 
@@ -100,39 +100,39 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const handleUserUpdate = useCallback(async (userAuth: User | null) => {
-    if (userAuth) {
-      // Set user object first to avoid waiting for profile
-      setUser(userAuth); 
-      // Fetch profile and update loading state
-      const profile = await fetchUserProfile(userAuth);
-      setUserProfile(profile);
-      setLoading(false);
-    } else {
-      setUser(null);
-      setUserProfile(null);
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, handleUserUpdate);
+    const unsubscribe = onAuthStateChanged(auth, async (userAuth) => {
+      setLoading(true);
+      if (userAuth) {
+        const profile = await fetchUserProfile(userAuth);
+        setUser(userAuth);
+        setUserProfile(profile);
+      } else {
+        setUser(null);
+        setUserProfile(null);
+      }
+      setLoading(false);
+    });
     return () => unsubscribe();
-  }, [handleUserUpdate]);
+  }, []);
   
   const forceRefresh = useCallback(async () => {
     if (user) {
         setLoading(true);
-        await handleUserUpdate(user);
+        const profile = await fetchUserProfile(user);
+        setUserProfile(profile);
+        setLoading(false);
     }
-  }, [user, handleUserUpdate]);
+  }, [user]);
 
 
   const login = async (email: string, pass: string): Promise<UserProfile | null> => {
     const userCredential = await signInWithEmailAndPassword(auth, email, pass);
     await userCredential.user.getIdToken(true);
     const profile = await fetchUserProfile(userCredential.user);
-    // State will be set by the onAuthStateChanged listener
+    // State will be set by the onAuthStateChanged listener, but we return profile for immediate use.
+    setUser(userCredential.user);
+    setUserProfile(profile);
     return profile;
   };
 
@@ -158,7 +158,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     
     // After setting the role, fetch the full profile to ensure claims are included
     const profile = await fetchUserProfile(user);
-    // State will be set by onAuthStateChanged
+    setUser(user);
+    setUserProfile(profile);
     return profile;
   };
 
@@ -172,7 +173,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const loginWithGoogle = async (): Promise<UserProfile | null> => {
     auth.useDeviceLanguage();
-    const provider = new new GoogleAuthProvider();
+    const provider = new GoogleAuthProvider();
     const userCredential = await signInWithPopup(auth, provider);
     const { user } = userCredential;
     const userRef = doc(db, 'users', user.uid);
@@ -191,7 +192,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     
     // After sign-in and potential profile creation, fetch the complete profile
     const profile = await fetchUserProfile(user);
-    // State will be set by onAuthStateChanged listener
+    setUser(user);
+    setUserProfile(profile);
     return profile;
   }
 

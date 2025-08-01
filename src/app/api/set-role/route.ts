@@ -30,11 +30,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid role specified.' }, { status: 400 });
   }
 
-  const isSignup = uid === currentUserId;
+  // A user signing up is allowed to set their own initial role.
+  const isSelfRoleSet = uid === currentUserId;
 
   try {
     // 1. Verify the user making the request is an admin, UNLESS it's a new signup.
-    if (!isSignup) {
+    if (!isSelfRoleSet) {
       const isAdmin = await verifyAdmin(currentUserId);
       if (!isAdmin) {
         return NextResponse.json({ error: 'Unauthorized: User is not an admin.' }, { status: 403 });
@@ -43,12 +44,14 @@ export async function POST(request: Request) {
     
     // Prevent the last admin from being demoted
     if (newRole !== 'Admin') {
-        const adminUsersList = await auth.listUsers(1000);
-        const adminUsers = adminUsersList.users.filter(u => u.customClaims?.role === 'Admin');
-        const targetUserIsAdmin = adminUsers.some(admin => admin.uid === uid);
-
-        if (adminUsers.length <= 1 && targetUserIsAdmin) {
-            return NextResponse.json({ error: 'Cannot demote the last admin.' }, { status: 400 });
+        const userToDemote = await auth.getUser(uid);
+        if(userToDemote.customClaims?.role === 'Admin') {
+            const adminUsersList = await auth.listUsers(1000);
+            const adminUsers = adminUsersList.users.filter(u => u.customClaims?.role === 'Admin');
+            
+            if (adminUsers.length <= 1) {
+                return NextResponse.json({ error: 'Cannot demote the last admin.' }, { status: 400 });
+            }
         }
     }
 
@@ -58,12 +61,9 @@ export async function POST(request: Request) {
 
     // 3. Update the role in the Firestore document (for display purposes)
     const userRef = db.collection('users').doc(uid);
-    // Check if the document exists before trying to update it.
-    // This is important for new signups where the doc might not be created yet.
-    const userDoc = await userRef.get();
-    if (userDoc.exists) {
-        await userRef.update({ role: newRole });
-    }
+    // Use set with merge to create the doc if it doesn't exist, or update if it does.
+    // This is safer for new signups.
+    await userRef.set({ role: newRole }, { merge: true });
     
     return NextResponse.json({ message: `Role for user ${uid} updated to ${newRole}` });
 
