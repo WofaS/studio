@@ -1,14 +1,15 @@
+
 'use server';
 
 import { getAdminDb } from '@/lib/firebase/admin';
-import type { UserProfile, SupportTicket } from '@/lib/types';
+import type { UserProfile, SupportTicket, TicketResponse } from '@/lib/types';
 
 export async function getAdminUsers(): Promise<UserProfile[]> {
     const db = getAdminDb();
     const usersSnapshot = await db.collection('users').get();
     const users = usersSnapshot.docs.map(doc => {
         const data = doc.data();
-        // Serialize Firestore Timestamps to numbers
+        // Serialize Firestore Timestamps to numbers to pass from Server to Client components
         if (data.createdAt && typeof data.createdAt.toMillis === 'function') {
             data.createdAt = data.createdAt.toMillis();
         }
@@ -25,9 +26,18 @@ export async function getAdminAllTickets(): Promise<SupportTicket[]> {
     const ticketsSnapshot = await db.collection('tickets').orderBy('createdAt', 'desc').get();
     const tickets = ticketsSnapshot.docs.map(doc => {
         const data = doc.data();
-        // Serialize Firestore Timestamps to numbers
+        // Serialize Firestore Timestamps to numbers to pass from Server to Client components
         if (data.createdAt && typeof data.createdAt.toMillis === 'function') {
             data.createdAt = data.createdAt.toMillis();
+        }
+        // Also serialize timestamps within the nested responses array
+        if (data.responses && Array.isArray(data.responses)) {
+            data.responses = data.responses.map((res: any) => {
+                if (res.createdAt && typeof res.createdAt.toMillis === 'function') {
+                   return { ...res, createdAt: res.createdAt.toMillis() };
+                }
+                return res;
+            });
         }
         return {
             id: doc.id,
