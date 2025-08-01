@@ -18,15 +18,15 @@ import { Badge } from '@/components/ui/badge';
 import type { Transaction, UserProfile, SupportTicket as Ticket } from '@/lib/types';
 import { Briefcase, Users, Ticket as TicketIcon, DollarSign } from 'lucide-react';
 import { Suspense } from 'react';
-import { getUsers, getAllTickets } from '@/lib/firebase/firestore';
+import { getAdminUsers, getAdminAllTickets } from '@/lib/firebase/admin-firestore';
 
 // NOTE: This will be replaced with actual data fetching from Firestore.
 const transactions: Transaction[] = [];
 
 
 async function DashboardCards() {
-  const users = await getUsers();
-  const tickets = await getAllTickets();
+  const users = await getAdminUsers();
+  const tickets = await getAdminAllTickets();
   const totalRevenue = transactions.reduce(
     (acc, t) => (t.status === 'Completed' ? acc + t.amount : acc),
     0

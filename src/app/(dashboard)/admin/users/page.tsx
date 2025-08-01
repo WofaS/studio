@@ -1,6 +1,6 @@
 
 import { UserManagementTable } from './user-table';
-import { getUsers } from '@/lib/firebase/firestore';
+import { getAdminUsers } from '@/lib/firebase/admin-firestore';
 import type { UserProfile } from '@/lib/types';
 import {
   Card,
@@ -12,7 +12,7 @@ import {
 import { Suspense } from 'react';
 
 async function UserTable() {
-    const users = await getUsers();
+    const users = await getAdminUsers();
     return <UserManagementTable users={users as UserProfile[]} />;
 }
 

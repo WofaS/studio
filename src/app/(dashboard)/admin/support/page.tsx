@@ -1,5 +1,5 @@
 
-import { getAllTickets, getUsers } from '@/lib/firebase/firestore';
+import { getAdminAllTickets, getAdminUsers } from '@/lib/firebase/admin-firestore';
 import type { UserProfile } from '@/hooks/use-auth';
 import type { SupportTicket } from '@/lib/types';
 import {
@@ -14,8 +14,8 @@ import { TicketTable } from '@/components/ticket-table';
 
 
 async function AllTicketsTable() {
-    const tickets = await getAllTickets();
-    const users = await getUsers();
+    const tickets = await getAdminAllTickets();
+    const users = await getAdminUsers();
     
     // Create a map for quick user lookup
     const userMap = new Map(users.map(u => [u.uid, u]));
