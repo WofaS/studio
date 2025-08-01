@@ -40,7 +40,7 @@ function formatDate(timestamp: any) {
 
 export function UserManagementTable({ users: initialUsers }: UserManagementTableProps) {
   const { toast } = useToast();
-  const { user } = useAuth(); // Get the current admin user
+  const { user, forceRefresh } = useAuth(); // Get the current admin user and the refresh function
   const [users, setUsers] = useState(initialUsers);
   const [loadingStates, setLoadingStates] = useState<Record<string, { role?: boolean; verified?: boolean }>>({});
 
@@ -84,11 +84,9 @@ export function UserManagementTable({ users: initialUsers }: UserManagementTable
         )
       );
 
-      // IMPORTANT: Force a token refresh for the currently logged-in admin
+      // CRITICAL FIX: Force a token and profile refresh for the currently logged-in admin
       // to ensure their claims are up-to-date for subsequent actions.
-      if (user) {
-          await user.getIdToken(true);
-      }
+      await forceRefresh();
 
       toast({
         title: 'Success!',
@@ -179,6 +177,7 @@ export function UserManagementTable({ users: initialUsers }: UserManagementTable
                         <Select
                             value={u.role}
                             onValueChange={(newRole: 'Shopper' | 'Agent' | 'Admin') => handleRoleChange(u.uid, newRole)}
+                            disabled={user?.uid === u.uid && u.role === 'Admin' && users.filter(usr => usr.role === 'Admin').length === 1}
                         >
                             <SelectTrigger className="w-[120px]">
                             <SelectValue placeholder="Select role" />

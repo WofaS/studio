@@ -22,7 +22,7 @@ import {
 } from 'firebase/auth';
 import { auth } from '@/lib/firebase/auth';
 import { db } from '@/lib/firebase/firestore';
-import { doc, setDoc, getDoc, serverTimestamp, onSnapshot } from 'firebase/firestore';
+import { doc, setDoc, getDoc, serverTimestamp, onSnapshot, DocumentSnapshot } from 'firebase/firestore';
 import type { UserProfile } from '@/lib/types';
 
 interface AuthContextType {
@@ -34,6 +34,7 @@ interface AuthContextType {
   logout: () => Promise<any>;
   sendPasswordReset: (email: string) => Promise<any>;
   loginWithGoogle: () => Promise<UserProfile | null>;
+  forceRefresh: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -45,6 +46,9 @@ const createUserProfileDocument = async (user: User, additionalData: Partial<Use
     const userRef = doc(db, 'users', user.uid);
     const { displayName, email, photoURL } = user;
     
+    // Check if the document already exists
+    const snapshot = await getDoc(userRef);
+
     const dataToSet = {
         uid: user.uid,
         displayName,
@@ -52,33 +56,31 @@ const createUserProfileDocument = async (user: User, additionalData: Partial<Use
         photoURL,
         createdAt: serverTimestamp(),
         phone: '', // Default empty phone
-        verified: false, // Default to not verified
+        verified: additionalData.role === 'Admin', // Admins are auto-verified
         ...additionalData,
     };
 
-    try {
+    if (!snapshot.exists()) {
+       await setDoc(userRef, dataToSet);
+    } else {
+        // If it exists, merge the new data, but don't overwrite creation timestamp
+        delete (dataToSet as any).createdAt;
         await setDoc(userRef, dataToSet, { merge: true });
-    } catch (error) {
-        console.error("Error creating user profile", error);
-        throw error;
     }
 }
 
 const fetchUserProfile = async (user: User): Promise<UserProfile | null> => {
     try {
-        // Force refresh the token to get the latest custom claims.
-        await user.getIdToken(true);
-        
+        await user.getIdToken(true); // Always refresh token before fetching profile
         const userRef = doc(db, 'users', user.uid);
         const snapshot = await getDoc(userRef);
 
         if (snapshot.exists()) {
             return snapshot.data() as UserProfile;
         } else {
-             const tokenResult = await user.getIdTokenResult(true);
-             const role = (tokenResult.claims.role || 'Shopper') as 'Shopper' | 'Agent' | 'Admin';
-            // This case might happen if a user was created in Auth but not Firestore.
-            // Let's create their profile now.
+            console.warn(`User document for ${user.uid} not found. Creating one.`);
+            const tokenResult = await user.getIdTokenResult(true);
+            const role = (tokenResult.claims.role || 'Shopper') as 'Shopper' | 'Agent' | 'Admin';
             await createUserProfileDocument(user, { role });
             const newSnapshot = await getDoc(userRef);
             if (!newSnapshot.exists()) {
@@ -98,64 +100,39 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    // This listener handles the initial login state and any auth token changes.
-    const unsubscribeFromAuth = onAuthStateChanged(auth, async (userAuth) => {
-      if (userAuth) {
-        setUser(userAuth);
-        // The real-time listener will handle setting the profile and loading state.
-      } else {
-        setUser(null);
-        setUserProfile(null);
-        setLoading(false);
-      }
-    });
-
-    return () => unsubscribeFromAuth();
+  const handleUserUpdate = useCallback(async (userAuth: User | null) => {
+    if (userAuth) {
+      // Set user object first to avoid waiting for profile
+      setUser(userAuth); 
+      // Fetch profile and update loading state
+      const profile = await fetchUserProfile(userAuth);
+      setUserProfile(profile);
+      setLoading(false);
+    } else {
+      setUser(null);
+      setUserProfile(null);
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    // This listener handles real-time updates to the user's Firestore document.
-    let unsubscribeFromFirestore: () => void;
-    
+    const unsubscribe = onAuthStateChanged(auth, handleUserUpdate);
+    return () => unsubscribe();
+  }, [handleUserUpdate]);
+  
+  const forceRefresh = useCallback(async () => {
     if (user) {
         setLoading(true);
-        const userRef = doc(db, 'users', user.uid);
-        unsubscribeFromFirestore = onSnapshot(userRef, async (snapshot) => {
-            if (snapshot.exists()) {
-                // Force a token refresh BEFORE setting the profile state.
-                // This ensures that any changes to custom claims (like role) on the backend
-                // are immediately reflected in the user's ID token on the client.
-                await user.getIdToken(true);
-
-                const dbProfile = snapshot.data() as UserProfile;
-                setUserProfile(dbProfile);
-
-            } else {
-                // This could happen if the user document is deleted from Firestore while they are logged in.
-                setUserProfile(null);
-            }
-            setLoading(false);
-        }, (error) => {
-            console.error("Error listening to user profile:", error);
-            setUserProfile(null);
-            setLoading(false);
-        });
-    } else {
-        // No user, so no need to listen.
-        unsubscribeFromFirestore = () => {};
+        await handleUserUpdate(user);
     }
-
-    return () => unsubscribeFromFirestore();
-}, [user]);
+  }, [user, handleUserUpdate]);
 
 
   const login = async (email: string, pass: string): Promise<UserProfile | null> => {
     const userCredential = await signInWithEmailAndPassword(auth, email, pass);
     await userCredential.user.getIdToken(true);
     const profile = await fetchUserProfile(userCredential.user);
-    setUser(userCredential.user);
-    setUserProfile(profile);
+    // State will be set by the onAuthStateChanged listener
     return profile;
   };
 
@@ -164,27 +141,24 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const { user } = userCredential;
     await updateProfile(user, { displayName: name });
     
-    await createUserProfileDocument(user, { role, phone, verified: false });
-    
-    try {
-        const response = await fetch('/api/set-role', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ uid: user.uid, newRole: role, currentUserId: user.uid }),
-        });
+    // First, set the custom claim. This is the secure source of truth.
+    const response = await fetch('/api/set-role', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ uid: user.uid, newRole: role, currentUserId: user.uid }),
+    });
 
-        if (!response.ok) {
-            const errorData = await response.json();
-            throw new Error(`Account created, but failed to set role. Please contact support. Server said: ${errorData.error}`);
-        }
-    } catch (apiError: any) {
-        throw apiError;
+    if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(`Account created, but failed to set role. Please contact support. Server said: ${errorData.error}`);
     }
+    
+    // Second, create the firestore document for display purposes.
+    await createUserProfileDocument(user, { role, phone });
     
     // After setting the role, fetch the full profile to ensure claims are included
     const profile = await fetchUserProfile(user);
-    setUser(user);
-    setUserProfile(profile);
+    // State will be set by onAuthStateChanged
     return profile;
   };
 
@@ -198,36 +172,26 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const loginWithGoogle = async (): Promise<UserProfile | null> => {
     auth.useDeviceLanguage();
-    const provider = new GoogleAuthProvider();
+    const provider = new new GoogleAuthProvider();
     const userCredential = await signInWithPopup(auth, provider);
     const { user } = userCredential;
-    await user.getIdToken(true); // Force token refresh
     const userRef = doc(db, 'users', user.uid);
     const snapshot = await getDoc(userRef);
 
     if (!snapshot.exists()) {
-        // Create user with default 'Shopper' role in Firestore
-        await createUserProfileDocument(user, { role: 'Shopper', verified: false });
+        // New user: default to 'Shopper'
+        await createUserProfileDocument(user, { role: 'Shopper' });
         // Set the custom claim on the server
-        const response = await fetch('/api/set-role', {
+        await fetch('/api/set-role', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ uid: user.uid, newRole: 'Shopper', currentUserId: user.uid }),
         });
-        if (!response.ok) {
-             throw new Error("Failed to set user role during Google Sign-Up.");
-        }
     }
     
     // After sign-in and potential profile creation, fetch the complete profile
     const profile = await fetchUserProfile(user);
-    if (!profile) {
-      throw new Error("Could not fetch user profile after Google sign-in.");
-    }
-    
-    // Update the context state immediately
-    setUser(user);
-    setUserProfile(profile);
+    // State will be set by onAuthStateChanged listener
     return profile;
   }
 
@@ -240,6 +204,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     logout,
     sendPasswordReset,
     loginWithGoogle,
+    forceRefresh,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
