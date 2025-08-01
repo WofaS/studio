@@ -8,13 +8,14 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { ShoppingLists } from '@/components/shopping-lists';
-import { Briefcase, Repeat, CheckCircle, Clock, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { Briefcase, Repeat, CheckCircle, Clock, ShieldCheck, ShieldAlert, Loader2 } from 'lucide-react';
 import type { ShoppingList } from '@/lib/types';
 import { useAuth } from '@/hooks/use-auth';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-
-// NOTE: This will be replaced with actual data fetching from Firestore.
-const agentLists: ShoppingList[] = [];
+import { useState, useEffect } from 'react';
+import { getShoppingListsForAgent, getPendingShoppingLists } from '@/lib/firebase/firestore';
+import { useToast } from '@/hooks/use-toast';
+import { Skeleton } from '@/components/ui/skeleton';
 
 function VerificationStatus() {
   const { userProfile } = useAuth();
@@ -44,12 +45,101 @@ function VerificationStatus() {
   );
 }
 
+function AgentDashboardSkeleton() {
+  return (
+    <div className="grid gap-6">
+      <Card>
+        <CardHeader>
+          <Skeleton className="h-8 w-1/2" />
+          <Skeleton className="h-4 w-3/4 mt-2" />
+        </CardHeader>
+        <CardContent>
+          <Skeleton className="h-20 w-full" />
+        </CardContent>
+      </Card>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        {[...Array(4)].map((_, i) => (
+          <Card key={i}>
+            <CardHeader>
+              <Skeleton className="h-5 w-3/4" />
+            </CardHeader>
+            <CardContent>
+              <Skeleton className="h-8 w-1/4" />
+              <Skeleton className="h-3 w-1/2 mt-2" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      <Card>
+        <CardHeader>
+          <Skeleton className="h-6 w-1/3 mb-2" />
+          <Skeleton className="h-4 w-2/3" />
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-20 w-full" />
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
 export default function AgentDashboard() {
-  const { user } = useAuth();
+  const { user, userProfile } = useAuth();
+  const { toast } = useToast();
   const agentName = user?.displayName || 'Agent';
 
+  const [agentLists, setAgentLists] = useState<ShoppingList[]>([]);
+  const [availableJobsCount, setAvailableJobsCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  
+
+  useEffect(() => {
+    if (user) {
+      setLoading(true);
+      
+      const unsubscribeAgentLists = getShoppingListsForAgent(
+        user.uid,
+        (lists) => {
+          setAgentLists(lists);
+          if (loading) setLoading(false);
+        },
+        (error) => {
+          console.error("Error fetching agent lists:", error);
+          toast({ variant: 'destructive', title: 'Error fetching your jobs' });
+          if (loading) setLoading(false);
+        }
+      );
+      
+      let unsubscribeAvailableJobs: () => void;
+      if (userProfile?.verified) {
+          unsubscribeAvailableJobs = getPendingShoppingLists(
+              (lists) => {
+                  setAvailableJobsCount(lists.length);
+              },
+              (error) => {
+                  console.error("Error fetching available jobs count:", error);
+              }
+          );
+      }
+
+
+      return () => {
+        unsubscribeAgentLists();
+        if (unsubscribeAvailableJobs) unsubscribeAvailableJobs();
+      };
+    } else {
+        setLoading(false);
+    }
+  }, [user, userProfile?.verified, toast, loading]);
+
+
+  if (loading) {
+    return <AgentDashboardSkeleton />;
+  }
+  
   const jobsInProgress = agentLists.filter(
-    (t) => t.status === 'In Progress'
+    (t) => t.status === 'In Progress' || t.status === 'Assigned'
   ).length;
   const completedJobs = agentLists.filter(
     (t) => t.status === 'Completed'
@@ -75,7 +165,7 @@ export default function AgentDashboard() {
             <Briefcase className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">0</div>
+            <div className="text-2xl font-bold">{availableJobsCount}</div>
             <p className="text-xs text-muted-foreground">
               New opportunities waiting
             </p>
@@ -132,5 +222,3 @@ export default function AgentDashboard() {
     </div>
   );
 }
-
-    
