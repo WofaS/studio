@@ -2,20 +2,6 @@
 {
   "indexes": [
     {
-      "collectionGroup": "tickets",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "userId",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "createdAt",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
       "collectionGroup": "lists",
       "queryScope": "COLLECTION",
       "fields": [
@@ -58,11 +44,11 @@
       ]
     },
     {
-      "collectionGroup": "notifications",
+      "collectionGroup": "lists",
       "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "recipientId",
+          "fieldPath": "disputeOpen",
           "order": "ASCENDING"
         },
         {
@@ -72,11 +58,11 @@
       ]
     },
     {
-      "collectionGroup": "lists",
+      "collectionGroup": "tickets",
       "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "disputeOpen",
+          "fieldPath": "userId",
           "order": "ASCENDING"
         },
         {
@@ -103,6 +89,20 @@
       "collectionGroup": "tickets",
       "queryScope": "COLLECTION",
       "fields": [
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "notifications",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "recipientId",
+          "order": "ASCENDING"
+        },
         {
           "fieldPath": "createdAt",
           "order": "DESCENDING"
