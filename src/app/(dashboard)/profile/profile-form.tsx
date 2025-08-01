@@ -35,6 +35,7 @@ const profileSchema = z.object({
   }),
   email: z.string().email(),
   phone: z.string().optional(),
+  role: z.string(),
 });
 
 export function ProfileForm() {
@@ -48,6 +49,7 @@ export function ProfileForm() {
       displayName: '',
       email: '',
       phone: '',
+      role: '',
     },
   });
 
@@ -57,6 +59,7 @@ export function ProfileForm() {
         displayName: userProfile.displayName ?? '',
         email: userProfile.email ?? '',
         phone: userProfile.phone ?? '',
+        role: userProfile.role ?? '',
       });
     }
   }, [userProfile, form]);
@@ -138,6 +141,22 @@ export function ProfileForm() {
                   <FormControl>
                     <Input placeholder="Your phone number" {...field} />
                   </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+             <FormField
+              control={form.control}
+              name="role"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Role</FormLabel>
+                  <FormControl>
+                    <Input {...field} disabled />
+                  </FormControl>
+                   <FormDescription>
+                    Your role is assigned by an administrator and cannot be changed.
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}

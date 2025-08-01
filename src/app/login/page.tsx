@@ -30,7 +30,8 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   
-  const handleRedirect = (profile: UserProfile) => {
+  const handleRedirect = (profile: UserProfile | null) => {
+    if (!profile) return;
     const rolePath = `/${profile.role.toLowerCase()}`;
     router.push(rolePath);
   }
@@ -41,7 +42,7 @@ export default function LoginPage() {
     if (!authLoading && userProfile) {
       handleRedirect(userProfile);
     }
-  }, [userProfile, authLoading, router]);
+  }, [userProfile, authLoading]);
 
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -49,8 +50,8 @@ export default function LoginPage() {
     setLoading(true);
     setError('');
     try {
-      await login(email, password);
-      // The useEffect above will handle the redirect once userProfile is set.
+      const profile = await login(email, password);
+      handleRedirect(profile);
     } catch (err: any) {
       setError(err.message || 'Failed to login.');
       setLoading(false);

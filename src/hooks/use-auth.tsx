@@ -29,7 +29,7 @@ interface AuthContextType {
   user: User | null;
   userProfile: UserProfile | null;
   loading: boolean;
-  login: (email: string, pass: string) => Promise<void>;
+  login: (email: string, pass: string) => Promise<UserProfile | null>;
   signup: (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone?: string) => Promise<UserCredential>;
   logout: () => Promise<any>;
   sendPasswordReset: (email: string) => Promise<any>;
@@ -118,15 +118,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return () => unsubscribe();
   }, [handleAuthChange]);
 
-  const login = async (email: string, pass: string): Promise<void> => {
+  const login = async (email: string, pass: string): Promise<UserProfile | null> => {
     const userCredential = await signInWithEmailAndPassword(auth, email, pass);
     const profile = await fetchUserProfile(userCredential.user);
-    if (!profile) {
-      throw new Error("Could not fetch user profile after login.");
-    }
     // Manually update state to ensure reactivity, onAuthStateChanged will also fire
     setUser(userCredential.user);
     setUserProfile(profile);
+    return profile;
   };
 
   const signup = async (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone: string = '') => {
