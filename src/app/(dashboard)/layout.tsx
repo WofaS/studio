@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -72,17 +73,16 @@ const navItems: Record<string, NavItem[]> = {
   ],
 };
 
-function getRoleFromPath(pathname: string, userProfile: UserProfile | null): keyof typeof navItems {
-  if (pathname.startsWith('/admin') && userProfile?.role === 'Admin') return 'admin';
-  if (pathname.startsWith('/agent') && userProfile?.role === 'Agent') return 'agent';
-  if (pathname.startsWith('/shopper')) return 'shopper';
-  if (pathname.startsWith('/profile')) {
-      if(userProfile?.role === 'Admin') return 'admin';
-      if(userProfile?.role === 'Agent') return 'agent';
-      return 'shopper';
-  }
-  return 'shopper';
+function getRole(userProfile: UserProfile | null): keyof typeof navItems {
+    if (!userProfile) return 'shopper';
+    switch(userProfile.role) {
+        case 'Admin': return 'admin';
+        case 'Agent': return 'agent';
+        case 'Shopper': return 'shopper';
+        default: return 'shopper';
+    }
 }
+
 
 function getPageTitle(pathname: string, role: string, userProfile: UserProfile | null): string {
     if (pathname.includes('/profile')) return 'My Profile';
@@ -117,7 +117,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const router = useRouter();
   const { user, userProfile, loading, logout } = useAuth();
 
-  const role = getRoleFromPath(pathname, userProfile);
+  const role = getRole(userProfile);
   const currentNavItems = navItems[role] || navItems.shopper;
   const pageTitle = getPageTitle(pathname, role, userProfile);
 
@@ -128,7 +128,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [user, loading, router]);
 
 
-  if (loading || !user) {
+  if (loading || !user || !userProfile) {
     return (
         <div className="flex items-center justify-center min-h-screen">
             <Skeleton className="w-full h-full" />
