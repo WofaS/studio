@@ -29,29 +29,14 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   
-  const handleLoginRedirect = (role: 'Admin' | 'Agent' | 'Shopper') => {
-    switch(role) {
-      case 'Admin':
-        router.push('/admin');
-        break;
-      case 'Agent':
-        router.push('/agent');
-        break;
-      case 'Shopper':
-        router.push('/shopper');
-        break;
-      default:
-        router.push('/shopper');
-    }
-  }
-
   // This effect will run when the userProfile from the context is updated
   // and will perform the redirect.
   useEffect(() => {
     if (userProfile) {
-      handleLoginRedirect(userProfile.role);
+      const rolePath = `/${userProfile.role.toLowerCase()}`;
+      router.push(rolePath);
     }
-  }, [userProfile]);
+  }, [userProfile, router]);
 
 
   const handleSubmit = async (e: React.FormEvent) => {

@@ -37,11 +37,11 @@ interface AuthContextType {
   user: User | null;
   userProfile: UserProfile | null;
   loading: boolean;
-  login: (email: string, pass: string) => Promise<UserProfile>;
+  login: (email: string, pass: string) => Promise<void>;
   signup: (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone?: string) => Promise<any>;
   logout: () => Promise<any>;
   sendPasswordReset: (email: string) => Promise<any>;
-  loginWithGoogle: () => Promise<UserProfile>;
+  loginWithGoogle: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -73,22 +73,22 @@ const createUserProfileDocument = async (user: User, additionalData: Partial<Use
 }
 
 const fetchUserProfile = async (user: User): Promise<UserProfile> => {
+    // Force refresh the token to get the latest custom claims.
+    const tokenResult = await user.getIdTokenResult(true);
+    const role = (tokenResult.claims.role || 'Shopper') as 'Shopper' | 'Agent' | 'Admin';
+    
     const userRef = doc(db, 'users', user.uid);
     const snapshot = await getDoc(userRef);
+
     if (snapshot.exists()) {
         const dbProfile = snapshot.data();
-        const tokenResult = await user.getIdTokenResult(true); // Force refresh token
-        const role = (tokenResult.claims.role || 'Shopper') as 'Shopper' | 'Agent' | 'Admin';
         return { ...dbProfile, role } as UserProfile;
     } else {
         // This case should ideally not be hit if profiles are created on signup.
         // But as a fallback, create a profile.
-        await createUserProfileDocument(user, { role: 'Shopper' });
-        // After creating, fetch again to get the full profile with the default role
-        const tokenResult = await user.getIdTokenResult(true);
-        const role = (tokenResult.claims.role || 'Shopper') as 'Shopper' | 'Agent' | 'Admin';
+        await createUserProfileDocument(user, { role });
         const newSnapshot = await getDoc(userRef);
-        const dbProfile = newSnapshot.data()
+        const dbProfile = newSnapshot.data();
         return { ...dbProfile, role } as UserProfile;
     }
 }
@@ -100,7 +100,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true);
 
   const handleAuthChange = useCallback(async (userAuth: User | null) => {
-    setLoading(true);
     if (userAuth) {
       const profile = await fetchUserProfile(userAuth);
       setUserProfile(profile);
@@ -117,12 +116,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return () => unsubscribe();
   }, [handleAuthChange]);
 
-  const login = async (email: string, pass: string): Promise<UserProfile> => {
-    const userCredential = await signInWithEmailAndPassword(auth, email, pass);
-    // onAuthStateChanged will handle setting the user and profile state.
-    // We still fetch here to return the profile to the login page for redirection.
-    const profile = await fetchUserProfile(userCredential.user);
-    return profile;
+  const login = async (email: string, pass: string): Promise<void> => {
+    // `onAuthStateChanged` will handle setting user state. We just need to sign in.
+    await signInWithEmailAndPassword(auth, email, pass);
   };
 
   const signup = async (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone: string = '') => {
@@ -145,9 +141,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         await user.delete();
         throw new Error(errorData.error || 'Failed to set user role during signup.');
     }
-
-    // `onAuthStateChanged` will be triggered by `createUserWithEmailAndPassword`
-    // and will handle setting the correct user state.
+    
+    // `onAuthStateChanged` will be triggered and handle the rest.
     return userCredential;
   };
 
@@ -159,7 +154,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return sendPasswordResetEmail(auth, email);
   }
 
-  const loginWithGoogle = async (): Promise<UserProfile> => {
+  const loginWithGoogle = async (): Promise<void> => {
     auth.useDeviceLanguage();
     const provider = new GoogleAuthProvider();
     const userCredential = await signInWithPopup(auth, provider);
@@ -177,10 +172,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         });
     }
     
-    // `onAuthStateChanged` will be triggered by `signInWithPopup`
-    // and will set the user state. We fetch here to return to the login page.
-    const profile = await fetchUserProfile(user);
-    return profile;
+    // `onAuthStateChanged` will be triggered by `signInWithPopup` and handle the rest.
   }
 
   const value = {

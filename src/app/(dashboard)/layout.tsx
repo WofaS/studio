@@ -128,10 +128,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
 
     const rolePath = `/${userProfile.role.toLowerCase()}`;
-
+    
     // If the user is on a dashboard path that doesn't match their role, redirect them.
     // The profile page is a shared exception.
-    if (!pathname.startsWith(rolePath) && pathname !== '/profile') {
+    if (!pathname.startsWith(rolePath) && !pathname.startsWith('/profile')) {
       router.push(rolePath);
     }
   }, [userProfile, loading, pathname, router]);
