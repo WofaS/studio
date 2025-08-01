@@ -16,7 +16,7 @@ async function verifyAdmin(uid: string) {
 export async function POST(request: Request) {
   try {
     await initializeAdminApp();
-  } catch (error: any)
+  } catch (error: any) {
     console.error('Error initializing admin app:', error);
     // Do not expose internal error details to the client
     return NextResponse.json({ error: 'Failed to initialize server environment.' }, { status: 500 });
