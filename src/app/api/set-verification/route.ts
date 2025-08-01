@@ -1,25 +1,17 @@
-
 // src/app/api/set-verification/route.ts
-import { config } from 'dotenv';
-config();
+'use server';
+
 import { NextResponse } from 'next/server';
-import { getAuth } from 'firebase-admin/auth';
-import { doc, updateDoc } from 'firebase/firestore';
-import { db } from '@/lib/firebase/firestore';
-import { initializeAdminApp } from '@/lib/firebase/admin';
+import { getAdminAuth, getAdminDb } from '@/lib/firebase/admin';
 
 async function verifyAdmin(uid: string) {
-    const user = await getAuth().getUser(uid);
+    const auth = getAdminAuth();
+    const user = await auth.getUser(uid);
     return user.customClaims?.role === 'Admin';
 }
 
 export async function POST(request: Request) {
-  try {
-    await initializeAdminApp();
-  } catch (error: any) {
-    console.error('Error initializing admin app:', error);
-    return NextResponse.json({ error: 'Failed to initialize server environment.' }, { status: 500 });
-  }
+  const db = getAdminDb();
   
   const { uid, isVerified, currentUserId } = await request.json();
 
@@ -35,8 +27,8 @@ export async function POST(request: Request) {
     }
     
     // 2. Update the verified status in the Firestore document
-    const userRef = doc(db, 'users', uid);
-    await updateDoc(userRef, { verified: isVerified });
+    const userRef = db.collection('users').doc(uid);
+    await userRef.update({ verified: isVerified });
     
     return NextResponse.json({ message: `Verification status for user ${uid} updated to ${isVerified}` });
 

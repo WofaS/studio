@@ -1,26 +1,18 @@
-
 // src/app/api/set-role/route.ts
-import { config } from 'dotenv';
-config();
+'use server';
+
 import { NextResponse } from 'next/server';
-import { getAuth } from 'firebase-admin/auth';
-import { doc, updateDoc, getDoc } from 'firebase/firestore';
-import { db } from '@/lib/firebase/firestore';
-import { initializeAdminApp } from '@/lib/firebase/admin';
+import { getAdminAuth, getAdminDb } from '@/lib/firebase/admin';
 
 async function verifyAdmin(uid: string) {
-    const user = await getAuth().getUser(uid);
+    const auth = getAdminAuth();
+    const user = await auth.getUser(uid);
     return user.customClaims?.role === 'Admin';
 }
 
 export async function POST(request: Request) {
-  try {
-    await initializeAdminApp();
-  } catch (error: any) {
-    console.error('Error initializing admin app:', error);
-    // Do not expose internal error details to the client
-    return NextResponse.json({ error: 'Failed to initialize server environment.' }, { status: 500 });
-  }
+  const auth = getAdminAuth();
+  const db = getAdminDb();
   
   const { uid, newRole, currentUserId } = await request.json();
 
@@ -46,7 +38,7 @@ export async function POST(request: Request) {
     
     // Prevent the last admin from being demoted
     if (newRole !== 'Admin') {
-        const adminUsers = await getAuth().listUsers(1000).then(res => res.users.filter(u => u.customClaims?.role === 'Admin'));
+        const adminUsers = await auth.listUsers(1000).then(res => res.users.filter(u => u.customClaims?.role === 'Admin'));
         const targetUserIsAdmin = adminUsers.some(admin => admin.uid === uid);
 
         if (adminUsers.length <= 1 && targetUserIsAdmin) {
@@ -56,14 +48,14 @@ export async function POST(request: Request) {
 
 
     // 2. Set the custom claim for the target user
-    await getAuth().setCustomUserClaims(uid, { role: newRole });
+    await auth.setCustomUserClaims(uid, { role: newRole });
 
     // 3. Update the role in the Firestore document (for display purposes)
-    const userRef = doc(db, 'users', uid);
+    const userRef = db.collection('users').doc(uid);
     // Check if the document exists before trying to update it
-    const userDoc = await getDoc(userRef);
-    if (userDoc.exists()) {
-        await updateDoc(userRef, { role: newRole });
+    const userDoc = await userRef.get();
+    if (userDoc.exists) {
+        await userRef.update({ role: newRole });
     }
     
     return NextResponse.json({ message: `Role for user ${uid} updated to ${newRole}` });
