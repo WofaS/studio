@@ -3,53 +3,78 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Users can only be read by admins or the user themselves.
-    // Admins can list all users.
+
+    function isAuth() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return request.auth.token.role == 'Admin';
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    // USER PROFILES
     match /users/{userId} {
-      allow read: if request.auth.uid == userId || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
-      allow list: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
-      allow write: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin' || request.auth.uid == userId;
-      allow create: if request.auth.uid != null;
-    }
-
-    // Tickets can be created by any authenticated user.
-    // They can only be read/updated by the user who created them or an admin.
-    match /tickets/{ticketId} {
-      allow read: if resource.data.userId == request.auth.uid || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
-      allow create: if request.auth.uid != null;
-      allow update: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
+      // Admins can manage all users.
+      allow read, write: if isAdmin();
+      
+      // Users can read any profile, but only write to their own.
+      allow read: if isAuth();
+      allow update: if isOwner(userId);
     }
     
-    // Lists can be created by shoppers.
-    // They can be read by the shopper, the assigned agent, or an admin.
-    // They can be updated by the shopper (before assignment), the agent (after assignment), or an admin.
+    // Allow admins to list all users for the management console.
+    match /users/{userId} {
+      allow list: if isAdmin();
+    }
+
+    // SHOPPING LISTS
     match /lists/{listId} {
-      allow read: if resource.data.shopperId == request.auth.uid 
-                   || resource.data.agentId == request.auth.uid 
-                   || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
-      
-      allow list: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Agent' || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
+      // ANY authenticated user can query for pending jobs.
+      // AGENTS can query for jobs assigned to them.
+      allow list: if isAuth();
 
-      allow create: if request.auth.uid != null && request.resource.data.shopperId == request.auth.uid;
-      
-      allow update: if (resource.data.shopperId == request.auth.uid && resource.data.status == 'Pending')
-                   || (resource.data.agentId == request.auth.uid)
-                   || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
+      // ANY authenticated user can read ANY list document.
+      allow read: if isAuth();
 
-      allow delete: if resource.data.shopperId == request.auth.uid && resource.data.status == 'Pending';
+      // Shoppers can create lists for themselves.
+      allow create: if isAuth() && isOwner(request.resource.data.shopperId);
 
-      // Chat messages can only be read/written by the shopper, assigned agent, or an admin.
-      match /messages/{messageId} {
-        allow read, write: if get(/databases/$(database)/documents/lists/$(listId)).data.shopperId == request.auth.uid 
-                          || get(/databases/$(database)/documents/lists/$(listId)).data.agentId == request.auth.uid
-                          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
-      }
+      // Shoppers can update/delete their lists only BEFORE an agent is assigned.
+      allow update, delete: if isAuth() && isOwner(resource.data.shopperId) && resource.data.agentId == null;
+
+      // Agents can update lists assigned to them.
+      // Shoppers can update their own lists (for payments/disputes).
+      allow update: if isAuth() && (isOwner(resource.data.agentId) || isOwner(resource.data.shopperId));
     }
     
-    // Default deny all other reads/writes
-    match /{document=**} {
-      allow read, write: if false;
+    // CHATS
+    match /chats/{listId}/messages/{messageId} {
+        // Only the shopper or the assigned agent can read/write chat messages.
+        allow read, write: if isAuth() && (isOwner(get(/databases/$(database)/documents/lists/$(listId)).data.shopperId) || isOwner(get(/databases/$(database)/documents/lists/$(listId)).data.agentId));
+    }
+    
+    // SUPPORT TICKETS
+    match /tickets/{ticketId} {
+      // Admins can manage all tickets.
+      allow read, write: if isAdmin();
+
+      // Users can create tickets for themselves.
+      allow create: if isAuth() && isOwner(request.resource.data.userId);
+
+      // Users can only read their own tickets.
+      allow read: if isAuth() && isOwner(resource.data.userId);
+      
+      // Users can update their own tickets (e.g. adding a response, though not implemented for user side).
+      allow update: if isAuth() && isOwner(resource.data.userId);
+    }
+    
+    // Allow admins to list all tickets for the support console.
+    match /tickets/{ticketId} {
+       allow list: if isAdmin();
     }
   }
 }
