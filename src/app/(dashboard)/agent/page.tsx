@@ -88,6 +88,8 @@ export default function AgentDashboard() {
         title="My Recent Jobs"
         description="Here are the most recent jobs you've handled."
         lists={agentLists}
+        onEdit={() => {}}
+        onDelete={() => {}}
       />
     </div>
   );
