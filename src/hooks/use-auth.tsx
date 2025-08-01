@@ -152,6 +152,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const login = async (email: string, pass: string): Promise<UserProfile | null> => {
     const userCredential = await signInWithEmailAndPassword(auth, email, pass);
+    await userCredential.user.getIdTokenResult(true);
     const profile = await fetchUserProfile(userCredential.user);
     setUser(userCredential.user);
     setUserProfile(profile);

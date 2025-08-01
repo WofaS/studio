@@ -83,6 +83,13 @@ export function UserManagementTable({ users: initialUsers }: UserManagementTable
           u.uid === userId ? { ...u, role: newRole } : u
         )
       );
+
+      // IMPORTANT: Force a token refresh for the currently logged-in admin
+      // to ensure their claims are up-to-date for subsequent actions.
+      if (user) {
+          await user.getIdTokenResult(true);
+      }
+
       toast({
         title: 'Success!',
         description: `User role has been updated to ${newRole}. The user may need to log out and log back in to see the change.`,
