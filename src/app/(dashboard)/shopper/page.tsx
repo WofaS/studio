@@ -70,25 +70,22 @@ export default function ShopperDashboard() {
     }
 
     setLoading(true);
-    setErrorState(null);
-
+    
     const unsubscribe = getShoppingListsForShopper(
       user.uid,
       (lists) => {
         setShoppingLists(lists);
         setErrorState(null);
 
-        // This function needs to be stable and not depend on `activeList` state
-        // It should derive the next active list based on the new `lists` data
+        // This logic ensures the active list selection is stable across re-renders
         setActiveList(prevActiveList => {
-            const currentActiveListExists = lists.some(l => l.id === prevActiveList?.id);
-            if (currentActiveListExists) {
-                // Find the updated version of the currently active list
+            const currentActiveListStillExists = lists.some(l => l.id === prevActiveList?.id);
+            if (currentActiveListStillExists) {
+                // Return the updated version of the list if it's still there
                 return lists.find(l => l.id === prevActiveList!.id) || null;
-            } else {
-                // If the active list was deleted or is no longer available, find a new one
-                return lists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled') || null;
             }
+            // If the active list is gone, try to find a new one that's suitable for chat
+            return lists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled') || null;
         });
         
         setLoading(false);
@@ -112,10 +109,10 @@ export default function ShopperDashboard() {
 
     // Cleanup subscription on unmount
     return () => unsubscribe();
-  }, [user?.uid]); // Only re-run the effect if the user ID changes
+  }, [user?.uid]);
 
 
-  const handleDialogSuccess = (list: ShoppingList) => {
+  const handleDialogSuccess = () => {
     // Realtime listener will handle the update.
   };
 

@@ -20,28 +20,31 @@ export default function AgentTransactionsPage() {
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
-        if (user) {
-            setLoading(true);
-            const unsubscribe = getShoppingListsForAgent(
-                user.uid,
-                (agentLists) => {
-                    setLists(agentLists);
-                    setError(null);
-                    setLoading(false);
-                },
-                (err) => {
-                    console.error("Error fetching agent transactions:", err);
-                    setError('Could not fetch your transactions.');
-                    toast({
-                        variant: 'destructive',
-                        title: 'Error',
-                        description: 'Could not fetch your transactions.'
-                    });
-                    setLoading(false);
-                }
-            );
-            return () => unsubscribe();
-        }
+        if (!user) {
+            setLoading(false);
+            return;
+        };
+
+        setLoading(true);
+        const unsubscribe = getShoppingListsForAgent(
+            user.uid,
+            (agentLists) => {
+                setLists(agentLists);
+                setError(null);
+                setLoading(false);
+            },
+            (err) => {
+                console.error("Error fetching agent transactions:", err);
+                setError('Could not fetch your transactions.');
+                toast({
+                    variant: 'destructive',
+                    title: 'Error',
+                    description: 'Could not fetch your transactions.'
+                });
+                setLoading(false);
+            }
+        );
+        return () => unsubscribe();
     }, [user]);
 
     if (loading) {

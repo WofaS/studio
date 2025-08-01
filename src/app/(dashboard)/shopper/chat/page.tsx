@@ -24,26 +24,35 @@ export default function DedicatedChatPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (user) {
-      const unsubscribe = getShoppingListsForShopper(user.uid, (lists) => {
-        const activeChats = lists.filter(l => l.status !== 'Pending' && l.status !== 'Cancelled')
-                                 .sort((a, b) => (b.createdAt as number) - (a.createdAt as number));
-        setAllLists(activeChats);
-
-        // Set the most recent active chat as the default, or keep the current one if it still exists
-        if (!activeList || !activeChats.some(l => l.id === activeList.id)) {
-            setActiveList(activeChats[0] || null);
-        }
-        
+    if (!user) {
         setLoading(false);
-      }, (error) => {
-        console.error("Failed to fetch lists for chat:", error);
-        setLoading(false);
-      });
-
-      return () => unsubscribe();
+        return;
     }
-  }, [user, activeList]);
+    
+    const unsubscribe = getShoppingListsForShopper(user.uid, (lists) => {
+      const activeChats = lists.filter(l => l.status !== 'Pending' && l.status !== 'Cancelled')
+                               .sort((a, b) => (b.createdAt as number) - (a.createdAt as number));
+      setAllLists(activeChats);
+
+      // This logic ensures the active list selection is stable across re-renders
+      setActiveList(prevActiveList => {
+        const currentActiveListStillExists = activeChats.some(l => l.id === prevActiveList?.id);
+        if (currentActiveListStillExists) {
+          // Find the updated version of the list
+          return activeChats.find(l => l.id === prevActiveList!.id) || null;
+        }
+        // If the active list is gone or wasn't set, default to the most recent one
+        return activeChats[0] || null;
+      });
+      
+      setLoading(false);
+    }, (error) => {
+      console.error("Failed to fetch lists for chat:", error);
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, [user]);
 
   const handleListChange = (listId: string) => {
     const list = allLists.find(l => l.id === listId);

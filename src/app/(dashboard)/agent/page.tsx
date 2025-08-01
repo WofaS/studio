@@ -87,7 +87,7 @@ function AgentDashboardSkeleton() {
 export default function AgentDashboard() {
   const { user, userProfile } = useAuth();
   const { toast } = useToast();
-  const agentName = user?.displayName || 'Agent';
+  const agentName = userProfile?.displayName || 'Agent';
 
   const [agentLists, setAgentLists] = useState<ShoppingList[]>([]);
   const [availableJobsCount, setAvailableJobsCount] = useState(0);
@@ -96,44 +96,46 @@ export default function AgentDashboard() {
   
 
   useEffect(() => {
-    if (user) {
-      setLoading(true);
-      
-      const unsubscribeAgentLists = getShoppingListsForAgent(
-        user.uid,
-        (lists) => {
-          setAgentLists(lists);
-          if (loading) setLoading(false);
-          setError(null);
-        },
-        (error) => {
-          console.error("Error fetching agent lists:", error);
-          setError("Could not fetch your assigned jobs.");
-          toast({ variant: 'destructive', title: 'Error fetching your jobs' });
-          if (loading) setLoading(false);
-        }
-      );
-      
-      let unsubscribeAvailableJobs: () => void;
-      if (userProfile?.verified) {
-          unsubscribeAvailableJobs = getPendingShoppingLists(
-              (lists) => {
-                  setAvailableJobsCount(lists.length);
-              },
-              (error) => {
-                  console.error("Error fetching available jobs count:", error);
-              }
-          );
-      }
-
-
-      return () => {
-        unsubscribeAgentLists();
-        if (unsubscribeAvailableJobs) unsubscribeAvailableJobs();
-      };
-    } else {
+    if (!user) {
         setLoading(false);
+        return;
     }
+
+    setLoading(true);
+    
+    const unsubscribeAgentLists = getShoppingListsForAgent(
+      user.uid,
+      (lists) => {
+        setAgentLists(lists);
+        setError(null);
+        setLoading(false); // Set loading to false only after first successful fetch
+      },
+      (error) => {
+        console.error("Error fetching agent lists:", error);
+        setError("Could not fetch your assigned jobs.");
+        toast({ variant: 'destructive', title: 'Error fetching your jobs' });
+        setLoading(false);
+      }
+    );
+    
+    let unsubscribeAvailableJobs: () => void;
+    if (userProfile?.verified) {
+        unsubscribeAvailableJobs = getPendingShoppingLists(
+            (lists) => {
+                setAvailableJobsCount(lists.length);
+            },
+            (error) => {
+                console.error("Error fetching available jobs count:", error);
+                // Optionally handle this specific error
+            }
+        );
+    }
+
+
+    return () => {
+      unsubscribeAgentLists();
+      if (unsubscribeAvailableJobs) unsubscribeAvailableJobs();
+    };
   }, [user, userProfile?.verified]);
 
 
@@ -152,7 +154,7 @@ export default function AgentDashboard() {
     <div className="grid gap-6">
       <Card>
         <CardHeader>
-           <CardTitle>Welcome, {agentName}</CardTitle>
+           <CardTitle>Welcome, {agentName}!</CardTitle>
            <CardDescription>Review your jobs and verification status.</CardDescription>
         </CardHeader>
         <CardContent>

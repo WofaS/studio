@@ -37,6 +37,7 @@ export default function AvailableJobsPage() {
             return;
         }
 
+        setLoading(true);
         const unsubscribe = getPendingShoppingLists(
             (pendingLists) => {
                 setJobs(pendingLists);
