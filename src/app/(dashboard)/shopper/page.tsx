@@ -8,22 +8,42 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { TransactionList } from '@/components/transaction-list';
+import { ShoppingLists } from '@/components/shopping-lists';
 import { ChatInterface } from '@/components/chat-interface';
 import { PlusCircle } from 'lucide-react';
-import type { ShoppingRequest } from '@/lib/types';
+import type { ShoppingList } from '@/lib/types';
 import { useAuth } from '@/hooks/use-auth';
-import { NewRequestDialog } from './new-request-dialog';
-import { useState } from 'react';
+import { NewListDialog } from './new-request-dialog';
+import { useState, useEffect } from 'react';
+import { getShoppingListsForShopper } from '@/lib/firebase/firestore';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export default function ShopperDashboard() {
   const { user } = useAuth();
   const shopperName = user?.displayName || 'Shopper';
-  const [isNewRequestOpen, setIsNewRequestOpen] = useState(false);
-  const [shopperRequests, setShopperRequests] = useState<ShoppingRequest[]>([]);
+  const [isNewListOpen, setIsNewListOpen] = useState(false);
+  const [shoppingLists, setShoppingLists] = useState<ShoppingList[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const handleRequestCreated = (newRequest: ShoppingRequest) => {
-    setShopperRequests(prevRequests => [newRequest, ...prevRequests]);
+  useEffect(() => {
+    if (user) {
+      getShoppingListsForShopper(user.uid)
+        .then(lists => {
+          setShoppingLists(lists);
+          setLoading(false);
+        })
+        .catch(err => {
+            console.error("Error fetching shopping lists:", err);
+            setLoading(false);
+        });
+    } else {
+        setLoading(false);
+    }
+  }, [user]);
+
+
+  const handleListCreated = (newList: ShoppingList) => {
+    setShoppingLists(prevLists => [newList, ...prevLists]);
   };
 
   return (
@@ -34,26 +54,40 @@ export default function ShopperDashboard() {
             <div>
               <CardTitle>Welcome back, {shopperName}!</CardTitle>
               <CardDescription>
-                Ready to find something new?
+                Ready to create a new shopping list?
               </CardDescription>
             </div>
-            <NewRequestDialog
-              open={isNewRequestOpen}
-              onOpenChange={setIsNewRequestOpen}
-              onSuccess={handleRequestCreated}
+            <NewListDialog
+              open={isNewListOpen}
+              onOpenChange={setIsNewListOpen}
+              onSuccess={handleListCreated}
             >
-              <Button onClick={() => setIsNewRequestOpen(true)} className="transform hover:scale-105 transition-transform">
+              <Button onClick={() => setIsNewListOpen(true)} className="transform hover:scale-105 transition-transform">
                 <PlusCircle className="mr-2" />
-                New Request
+                New List
               </Button>
-            </NewRequestDialog>
+            </NewListDialog>
           </CardHeader>
         </Card>
-        <TransactionList
-          title="My Requests"
-          description="Here's a list of your recent shopping requests."
-          transactions={shopperRequests}
-        />
+        {loading ? (
+            <Card>
+                <CardHeader>
+                    <Skeleton className="h-6 w-1/3" />
+                    <Skeleton className="h-4 w-2/3" />
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
+                </CardContent>
+            </Card>
+        ) : (
+            <ShoppingLists
+            title="My Shopping Lists"
+            description="Here's a list of your recent shopping lists."
+            lists={shoppingLists}
+            />
+        )}
       </div>
       <div className="lg:col-span-1">
         <ChatInterface />

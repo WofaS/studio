@@ -1,20 +1,28 @@
 // src/lib/firebase/admin.ts
 import * as admin from 'firebase-admin';
 
-const serviceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_KEY
-  ? JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY)
-  : undefined;
+function isFirebaseAdminSDKInitialized() {
+    return admin.apps.length > 0;
+}
 
 export async function initializeAdminApp() {
-  if (admin.apps.length > 0) {
+  if (isFirebaseAdminSDKInitialized()) {
     return;
   }
+  
+  const serviceAccountString = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
 
-  if (!serviceAccount) {
-    throw new Error('Missing FIREBASE_SERVICE_ACCOUNT_KEY environment variable');
+  if (!serviceAccountString) {
+    throw new Error('Missing FIREBASE_SERVICE_ACCOUNT_KEY environment variable. Cannot initialize admin app.');
   }
 
-  admin.initializeApp({
-    credential: admin.credential.cert(serviceAccount),
-  });
+  try {
+    const serviceAccount = JSON.parse(serviceAccountString);
+    admin.initializeApp({
+        credential: admin.credential.cert(serviceAccount),
+    });
+  } catch (error) {
+    console.error("Failed to parse FIREBASE_SERVICE_ACCOUNT_KEY or initialize admin app", error);
+    throw new Error("Invalid service account key.");
+  }
 }

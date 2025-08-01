@@ -1,6 +1,6 @@
-import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp } from "firebase/firestore";
+import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where } from "firebase/firestore";
 import { app } from "./config";
-import type { ShoppingRequest } from "@/lib/types";
+import type { ShoppingList } from "@/lib/types";
 
 const db = getFirestore(app);
 
@@ -31,12 +31,29 @@ export async function updateUserProfile(uid: string, data: { displayName?: strin
     await updateDoc(userRef, data);
 }
 
-// Function to create a new shopping request
-export async function createShoppingRequest(requestData: Omit<ShoppingRequest, 'id' | 'createdAt'>) {
-    const requestsCol = collection(db, 'requests');
-    const docRef = await addDoc(requestsCol, {
-        ...requestData,
+// Function to create a new shopping list
+export async function createShoppingList(listData: Omit<ShoppingList, 'id' | 'createdAt'>) {
+    const listsCol = collection(db, 'lists');
+    const docRef = await addDoc(listsCol, {
+        ...listData,
         createdAt: serverTimestamp()
     });
     return docRef.id;
+}
+
+// Function to get all shopping lists for a specific shopper
+export async function getShoppingListsForShopper(shopperId: string): Promise<ShoppingList[]> {
+    const listsCol = collection(db, 'lists');
+    const q = query(listsCol, where("shopperId", "==", shopperId));
+    const listSnapshot = await getDocs(q);
+    const lists = listSnapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+    } as ShoppingList));
+    // Sort by creation date, most recent first
+    return lists.sort((a, b) => {
+        const aTime = (a.createdAt as any)?.seconds ?? a.createdAt;
+        const bTime = (b.createdAt as any)?.seconds ?? b.createdAt;
+        return bTime - aTime;
+    });
 }

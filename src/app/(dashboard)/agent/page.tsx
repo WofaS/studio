@@ -1,3 +1,4 @@
+
 'use client';
 import {
   Card,
@@ -6,22 +7,22 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { TransactionList } from '@/components/transaction-list';
+import { ShoppingLists } from '@/components/shopping-lists';
 import { Briefcase, Repeat, CheckCircle, Clock } from 'lucide-react';
-import type { Transaction } from '@/lib/types';
+import type { ShoppingList } from '@/lib/types';
 import { useAuth } from '@/hooks/use-auth';
 
 // NOTE: This will be replaced with actual data fetching from Firestore.
-const agentTransactions: Transaction[] = [];
+const agentLists: ShoppingList[] = [];
 
 export default function AgentDashboard() {
   const { user } = useAuth();
   const agentName = user?.displayName || 'Agent';
 
-  const jobsInProgress = agentTransactions.filter(
+  const jobsInProgress = agentLists.filter(
     (t) => t.status === 'In Progress'
   ).length;
-  const completedJobs = agentTransactions.filter(
+  const completedJobs = agentLists.filter(
     (t) => t.status === 'Completed'
   ).length;
 
@@ -51,7 +52,7 @@ export default function AgentDashboard() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
-              {agentTransactions.length}
+              {agentLists.length}
             </div>
             <p className="text-xs text-muted-foreground">
               All-time transaction history
@@ -83,11 +84,13 @@ export default function AgentDashboard() {
           </CardContent>
         </Card>
       </div>
-      <TransactionList
-        title="My Recent Transactions"
+      <ShoppingLists
+        title="My Recent Jobs"
         description="Here are the most recent jobs you've handled."
-        transactions={agentTransactions}
+        lists={agentLists}
       />
     </div>
   );
 }
+
+    

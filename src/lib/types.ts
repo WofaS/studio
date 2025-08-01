@@ -1,15 +1,36 @@
-export type ShoppingRequest = {
+export type ShoppingListItem = {
+  id: string; // Add an ID for mapping and keys
+  name: string;
+  description?: string;
+};
+
+export type ShoppingList = {
   id: string;
-  item: string;
+  listName: string;
+  items: ShoppingListItem[];
   shopperId: string;
   shopperName: string;
   agentId?: string;
   agentName?: string;
-  description: string;
   budget: number;
   status: 'Pending' | 'Assigned' | 'In Progress' | 'Completed' | 'Cancelled';
-  createdAt: number; // Unix timestamp
+  createdAt: {
+    seconds: number;
+    nanoseconds: number;
+  } | number;
 };
+
+// This can be used for the agent and admin transaction views later
+export type Transaction = {
+  id: string;
+  item: string;
+  shopper: string;
+  agent: string;
+  amount: number;
+  status: 'Completed' | 'In Progress' | 'Cancelled';
+  date: string;
+};
+
 
 export type User = {
     id: string;
