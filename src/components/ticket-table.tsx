@@ -1,14 +1,21 @@
 
 'use client';
-import type { SupportTicket } from '@/lib/types';
+import type { SupportTicket, TicketResponse } from '@/lib/types';
 import { useAuth } from '@/hooks/use-auth';
-import { Eye } from 'lucide-react';
+import { Loader2, Wand2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
-import { format } from 'date-fns';
+import { format, formatRelative } from 'date-fns';
 import { Button } from './ui/button';
-import { Card, CardContent } from './ui/card';
 import { Avatar, AvatarFallback } from './ui/avatar';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './ui/accordion';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './ui/card';
+import { Separator } from './ui/separator';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { Textarea } from './ui/textarea';
+import { useState } from 'react';
+import { useToast } from '@/hooks/use-toast';
+import { suggestReply } from '@/ai/flows/suggest-reply-flow';
 
 type TicketWithUserData = SupportTicket & {
     userName?: string;
@@ -16,21 +23,156 @@ type TicketWithUserData = SupportTicket & {
     userRole?: 'Shopper' | 'Agent' | 'Admin';
 }
 
-type TicketTableProps = {
+type TicketAccordionProps = {
   tickets: TicketWithUserData[];
-  onSelectTicket?: (ticket: SupportTicket) => void;
-  selectedTicketId?: string;
+  onStatusChange: (ticketId: string, newStatus: SupportTicket['status']) => void;
+  onReply: (ticketId: string, replyText: string) => void;
 };
 
-function formatDate(timestamp: SupportTicket['createdAt']) {
+function formatDate(timestamp: any) {
     if (!timestamp) return 'N/A';
     const date = typeof timestamp === 'number' 
         ? new Date(timestamp) 
         : new Date(timestamp.seconds * 1000);
     return format(date, "MMM d, yyyy");
 }
+function formatDateTime(timestamp: any) {
+  if (!timestamp) return '...';
+  const date = typeof timestamp === 'number'
+      ? new Date(timestamp)
+      : new Date(timestamp.seconds * 1000);
+  return formatRelative(date, new Date());
+}
 
-export function TicketTable({ tickets: initialTickets, onSelectTicket, selectedTicketId }: TicketTableProps) {
+
+function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: TicketWithUserData, onStatusChange: TicketAccordionProps['onStatusChange'], onReply: TicketAccordionProps['onReply']}) {
+  const { toast } = useToast();
+  const [reply, setReply] = useState('');
+  const [replyLoading, setReplyLoading] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [statusLoading, setStatusLoading] = useState(false);
+
+  const handleSuggestReply = async () => {
+    setAiLoading(true);
+    try {
+      const result = await suggestReply({
+        subject: ticket.subject,
+        message: ticket.message,
+      });
+      setReply(result.suggestedReply);
+    } catch (error) {
+      console.error('Error suggesting reply:', error);
+      toast({
+        variant: 'destructive',
+        title: 'AI Error',
+        description: 'Could not generate a reply suggestion.',
+      });
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleSendReply = async () => {
+    if (!reply.trim()) return;
+    setReplyLoading(true);
+    await onReply(ticket.id, reply);
+    setReply('');
+    setReplyLoading(false);
+  };
+
+  const handleStatusChange = async (newStatus: SupportTicket['status']) => {
+    setStatusLoading(true);
+    await onStatusChange(ticket.id, newStatus);
+    setStatusLoading(false);
+  }
+
+  return (
+    <div className="grid md:grid-cols-3 gap-6 pt-2">
+        {/* Left Side: Conversation */}
+        <div className="md:col-span-2 space-y-6">
+            <div className="space-y-2">
+                <h3 className="font-semibold text-sm">Original Message</h3>
+                <div className="rounded-md border bg-muted/50 p-4 text-sm">
+                    <p className="text-muted-foreground mb-2">
+                        {formatDateTime(ticket.createdAt)}
+                    </p>
+                    <p>{ticket.message}</p>
+                </div>
+            </div>
+
+            <Separator />
+
+            <div className="space-y-4">
+                <h3 className="font-semibold text-sm">Conversation</h3>
+                <div className="space-y-4 max-h-60 overflow-y-auto pr-2">
+                    {ticket.responses && ticket.responses.length > 0 ? (
+                        ticket.responses.map((res, index) => (
+                            <div key={index} className="flex gap-3">
+                                <Avatar className="h-8 w-8">
+                                    <AvatarFallback>{res.senderName.charAt(0)}</AvatarFallback>
+                                </Avatar>
+                                <div className="flex-1">
+                                    <div className="flex items-center justify-between">
+                                        <p className="font-semibold text-sm">{res.senderName}</p>
+                                        <p className="text-xs text-muted-foreground">{formatDateTime(res.createdAt)}</p>
+                                    </div>
+                                    <p className="text-sm mt-1">{res.message}</p>
+                                </div>
+                            </div>
+                        ))
+                    ) : (
+                        <p className="text-sm text-muted-foreground text-center py-4">No responses yet.</p>
+                    )}
+                </div>
+            </div>
+        </div>
+
+        {/* Right Side: Actions */}
+        <div className="md:col-span-1 space-y-4">
+             <div className="space-y-2">
+                <div className="flex justify-between items-center">
+                    <h3 className="font-semibold text-sm">Your Reply</h3>
+                    <Button variant="outline" size="sm" onClick={handleSuggestReply} disabled={aiLoading}>
+                        {aiLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
+                        Suggest
+                    </Button>
+                </div>
+                <Textarea
+                    placeholder="Type your response here..."
+                    rows={5}
+                    value={reply}
+                    onChange={(e) => setReply(e.target.value)}
+                />
+                 <Button onClick={handleSendReply} disabled={replyLoading || !reply.trim()} className="w-full">
+                    {replyLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    Send Reply
+                </Button>
+            </div>
+
+            <Separator />
+            
+            <div className="space-y-2">
+                 <h3 className="font-semibold text-sm">Ticket Status</h3>
+                 {statusLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : (
+                    <Select value={ticket.status} onValueChange={handleStatusChange}>
+                        <SelectTrigger>
+                            <SelectValue placeholder="Select status" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="Open">Open</SelectItem>
+                            <SelectItem value="In Progress">In Progress</SelectItem>
+                            <SelectItem value="Closed">Closed</SelectItem>
+                        </SelectContent>
+                    </Select>
+                 )}
+            </div>
+        </div>
+    </div>
+  )
+}
+
+
+export function TicketAccordion({ tickets: initialTickets, onStatusChange, onReply }: TicketAccordionProps) {
   const { userProfile } = useAuth();
   const isAdmin = userProfile?.role === 'Admin';
 
@@ -44,61 +186,48 @@ export function TicketTable({ tickets: initialTickets, onSelectTicket, selectedT
   }
 
   return (
-    <div className="space-y-3">
+    <Accordion type="single" collapsible className="w-full space-y-2">
       {initialTickets.map((ticket) => (
-        <Card 
-            key={ticket.id} 
-            onClick={() => onSelectTicket && onSelectTicket(ticket)}
-            className={cn(
-                "cursor-pointer transition-all duration-200 hover:shadow-md hover:border-primary/50",
-                ticket.id === selectedTicketId && "border-primary shadow-lg"
-            )}
-        >
-            <CardContent className="p-4 grid grid-cols-1 md:grid-cols-12 items-center gap-4">
-               {isAdmin && (
-                 <div className="md:col-span-4 flex items-center gap-3">
-                    <Avatar>
-                        <AvatarFallback>{ticket.userName?.charAt(0) ?? 'U'}</AvatarFallback>
-                    </Avatar>
-                    <div>
-                        <div className="font-semibold truncate">{ticket.userName}</div>
-                        <div className="text-xs text-muted-foreground truncate">{ticket.userEmail}</div>
+         <AccordionItem value={ticket.id} key={ticket.id} className="border rounded-lg overflow-hidden bg-muted/20">
+            <AccordionTrigger className="p-4 hover:no-underline hover:bg-muted/50 transition-colors">
+                <div className="grid grid-cols-12 items-center gap-4 w-full text-left">
+                     {isAdmin && (
+                        <div className="col-span-12 md:col-span-4 flex items-center gap-3">
+                            <Avatar>
+                                <AvatarFallback>{ticket.userName?.charAt(0) ?? 'U'}</AvatarFallback>
+                            </Avatar>
+                            <div>
+                                <div className="font-semibold truncate">{ticket.userName}</div>
+                                <div className="text-xs text-muted-foreground truncate">{ticket.userEmail}</div>
+                            </div>
+                        </div>
+                    )}
+                     <div className={cn("col-span-12 md:col-span-5", !isAdmin && "md:col-span-8")}>
+                        <p className="font-medium truncate" title={ticket.subject}>{ticket.subject}</p>
+                        <p className="text-xs text-muted-foreground">
+                            Opened: {formatDate(ticket.createdAt)}
+                        </p>
+                    </div>
+                    <div className="col-span-12 md:col-span-2 flex justify-start md:justify-center">
+                        <Badge
+                            className={cn(
+                                'text-xs whitespace-nowrap',
+                                ticket.status === 'Closed' && 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-200',
+                                ticket.status === 'In Progress' && 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200',
+                                ticket.status === 'Open' && 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-200',
+                                "border-transparent"
+                            )}
+                        >
+                            {ticket.status}
+                        </Badge>
                     </div>
                 </div>
-               )}
-
-                <div className={cn("md:col-span-5", !isAdmin && "md:col-span-8")}>
-                    <p className="font-medium truncate" title={ticket.subject}>{ticket.subject}</p>
-                    <p className="text-xs text-muted-foreground">
-                        Opened: {formatDate(ticket.createdAt)}
-                    </p>
-                </div>
-                
-                <div className="md:col-span-2 flex justify-start md:justify-center">
-                     <Badge
-                        className={cn(
-                            'text-xs whitespace-nowrap',
-                            ticket.status === 'Closed' && 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-200',
-                            ticket.status === 'In Progress' && 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200',
-                            ticket.status === 'Open' && 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-200',
-                            "border-transparent"
-                        )}
-                    >
-                        {ticket.status}
-                    </Badge>
-                </div>
-
-                {isAdmin && onSelectTicket && (
-                    <div className="md:col-span-1 flex justify-end">
-                        <Button variant="outline" size="sm">
-                            <Eye className="mr-0 md:mr-2 h-4 w-4" />
-                            <span className="hidden md:inline">View</span>
-                        </Button>
-                    </div>
-                )}
-            </CardContent>
-        </Card>
+            </AccordionTrigger>
+            <AccordionContent className="p-4 pt-0 border-t bg-background">
+                <TicketConversation ticket={ticket} onStatusChange={onStatusChange} onReply={onReply} />
+            </AccordionContent>
+         </AccordionItem>
       ))}
-    </div>
+    </Accordion>
   );
 }

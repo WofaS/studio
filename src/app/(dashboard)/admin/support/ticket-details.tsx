@@ -1,103 +1,101 @@
-
 'use client';
 
-import { useState } from 'react';
+import { getAdminUsers } from '@/lib/firebase/admin-firestore';
+import { getAdminAllTicketsRT, updateTicketStatus, addTicketResponse } from '@/lib/firebase/firestore';
+import type { UserProfile } from '@/hooks/use-auth';
 import type { SupportTicket, TicketResponse } from '@/lib/types';
-import { useAuth } from '@/hooks/use-auth';
 import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
-import { Separator } from '@/components/ui/separator';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { useState, useEffect } from 'react';
+import { TicketAccordion } from '@/components/ticket-table';
 import { useToast } from '@/hooks/use-toast';
-import { addTicketResponse, updateTicketStatus } from '@/lib/firebase/firestore';
-import { suggestReply } from '@/ai/flows/suggest-reply-flow';
-import { Loader2, Sparkles, Wand2 } from 'lucide-react';
-import { format } from 'date-fns';
-import { Badge } from '@/components/ui/badge';
-import { cn } from '@/lib/utils';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { useAuth } from '@/hooks/use-auth';
 
-type TicketDetailsProps = {
-  ticket: (SupportTicket & { userName?: string; userEmail?: string }) | null;
-  onTicketUpdate: (ticket: SupportTicket) => void;
+type TicketWithUserData = SupportTicket & {
+    userName?: string;
+    userEmail?: string;
+    userRole?: 'Shopper' | 'Agent' | 'Admin';
 };
 
-function formatDate(timestamp: any) {
-  if (!timestamp) return 'N/A';
-  const date =
-    typeof timestamp === 'number'
-      ? new Date(timestamp)
-      : new Date(timestamp.seconds * 1000);
-  return format(date, 'MMM d, yyyy, h:mm a');
-}
 
-export function TicketDetails({ ticket, onTicketUpdate }: TicketDetailsProps) {
-  const { user } = useAuth();
-  const { toast } = useToast();
-  const [reply, setReply] = useState('');
-  const [replyLoading, setReplyLoading] = useState(false);
-  const [aiLoading, setAiLoading] = useState(false);
-  const [statusLoading, setStatusLoading] = useState(false);
+export default function ManageTicketsPage() {
+    const { toast } = useToast();
+    const { user } = useAuth();
+    const [tickets, setTickets] = useState<TicketWithUserData[]>([]);
+    const [loading, setLoading] = useState(true);
 
-  const handleSuggestReply = async () => {
-    if (!ticket) return;
-    setAiLoading(true);
-    try {
-      const result = await suggestReply({
-        subject: ticket.subject,
-        message: ticket.message,
-      });
-      setReply(result.suggestedReply);
-    } catch (error) {
-      console.error('Error suggesting reply:', error);
-      toast({
-        variant: 'destructive',
-        title: 'AI Error',
-        description: 'Could not generate a reply suggestion.',
-      });
-    } finally {
-      setAiLoading(false);
+    useEffect(() => {
+        setLoading(true);
+        let userMap = new Map<string, UserProfile>();
+
+        const fetchUsers = async () => {
+            try {
+                const users = await getAdminUsers();
+                userMap = new Map(users.map(u => [u.uid, u]));
+            } catch (error) {
+                console.error("Failed to load users", error);
+                toast({ variant: 'destructive', title: 'Error', description: 'Could not load user data.' });
+            }
+        };
+
+        const processTickets = (fetchedTickets: SupportTicket[]) => {
+            const ticketsWithUserData = fetchedTickets.map(ticket => {
+                const user = userMap.get(ticket.userId);
+                // Serialize timestamps for client components
+                const serializedResponses = (ticket.responses || []).map(res => ({
+                    ...res,
+                    createdAt: res.createdAt && typeof (res.createdAt as any).toMillis === 'function' 
+                        ? (res.createdAt as any).toMillis() 
+                        : res.createdAt
+                }));
+
+                return {
+                    ...ticket,
+                    userName: user?.displayName ?? 'Unknown User',
+                    userEmail: user?.email ?? 'No Email',
+                    userRole: user?.role ?? 'Shopper',
+                    responses: serializedResponses,
+                } as TicketWithUserData;
+            });
+            
+            setTickets(ticketsWithUserData);
+            if (loading) setLoading(false);
+        };
+
+        fetchUsers().then(() => {
+            const unsubscribe = getAdminAllTicketsRT(
+                (fetchedTickets) => {
+                    processTickets(fetchedTickets);
+                },
+                (error) => {
+                    console.error("Failed to load tickets", error);
+                    toast({ variant: 'destructive', title: 'Error', description: 'Could not load support tickets.' });
+                    setLoading(false);
+                }
+            );
+
+            return () => unsubscribe();
+        });
+
+    }, []); // Run only on mount
+
+
+  const handleReply = async (ticketId: string, replyText: string) => {
+    if (!user) {
+      toast({ variant: 'destructive', title: 'Not authenticated' });
+      return;
     }
-  };
-
-  const handleSendReply = async () => {
-    if (!ticket || !user || !reply.trim()) return;
-    setReplyLoading(true);
     try {
-      await addTicketResponse(ticket.id, {
+      await addTicketResponse(ticketId, {
         senderId: user.uid,
         senderName: user.displayName || 'Admin',
-        message: reply,
+        message: replyText,
       });
-      // Optimistically update UI, but will be re-fetched on parent
-      const updatedTicket = {
-        ...ticket,
-        responses: [
-            ...(ticket.responses || []),
-            {
-                senderId: user.uid,
-                senderName: user.displayName || 'Admin',
-                message: reply,
-                createdAt: { seconds: Date.now() / 1000 } // Create a mock timestamp
-            }
-        ]
-      }
-      onTicketUpdate(updatedTicket as SupportTicket);
-      setReply('');
       toast({ title: 'Reply sent!' });
     } catch (error) {
       console.error('Error sending reply:', error);
@@ -106,128 +104,41 @@ export function TicketDetails({ ticket, onTicketUpdate }: TicketDetailsProps) {
         title: 'Error',
         description: 'Could not send the reply.',
       });
-    } finally {
-      setReplyLoading(false);
     }
   };
 
-  const handleStatusChange = async (newStatus: SupportTicket['status']) => {
-    if (!ticket) return;
-    setStatusLoading(true);
-    try {
-        await updateTicketStatus(ticket.id, newStatus);
-        const updatedTicket = { ...ticket, status: newStatus };
-        onTicketUpdate(updatedTicket);
+  const handleStatusChange = async (ticketId: string, newStatus: SupportTicket['status']) => {
+     try {
+        await updateTicketStatus(ticketId, newStatus);
         toast({ title: 'Status Updated!' });
     } catch(err) {
         console.error("Failed to update status", err);
         toast({ variant: 'destructive', title: 'Error updating status' });
-    } finally {
-        setStatusLoading(false);
     }
   }
 
 
-  if (!ticket) {
-    return (
-      <Card className="sticky top-6">
-        <CardContent className="flex h-96 items-center justify-center text-muted-foreground">
-          <p>Select a ticket to view its details.</p>
-        </CardContent>
-      </Card>
-    );
-  }
-
   return (
-    <Card className="sticky top-6">
-      <CardHeader>
-        <div className="flex justify-between items-start">
-            <div>
-                <CardTitle className="text-xl">{ticket.subject}</CardTitle>
+    <div className="space-y-6">
+        <Card>
+            <CardHeader>
+                <CardTitle>Support Tickets</CardTitle>
                 <CardDescription>
-                    From: {ticket.userName} ({ticket.userEmail})
+                View and manage all support tickets across the platform. Click a ticket to see its conversation and respond.
                 </CardDescription>
-            </div>
-            <div className="flex items-center gap-2">
-                 {statusLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : (
-                    <Select value={ticket.status} onValueChange={handleStatusChange}>
-                        <SelectTrigger className="w-[150px]">
-                            <SelectValue placeholder="Select status" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="Open">Open</SelectItem>
-                            <SelectItem value="In Progress">In Progress</SelectItem>
-                            <SelectItem value="Closed">Closed</SelectItem>
-                        </SelectContent>
-                    </Select>
-                 )}
-            </div>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {/* Original Message */}
-        <div className="space-y-2">
-            <h3 className="font-semibold text-sm">Original Message</h3>
-            <div className="rounded-md border bg-muted/50 p-4 text-sm">
-                <p className="text-muted-foreground mb-2">
-                    {formatDate(ticket.createdAt)}
-                </p>
-                <p>{ticket.message}</p>
-            </div>
-        </div>
-
-        <Separator />
-
-        {/* Responses */}
-        <div className="space-y-4">
-            <h3 className="font-semibold text-sm">Conversation</h3>
-             <div className="space-y-4 max-h-60 overflow-y-auto pr-2">
-                {ticket.responses && ticket.responses.length > 0 ? (
-                    ticket.responses.map((res, index) => (
-                        <div key={index} className="flex gap-3">
-                            <Avatar className="h-8 w-8">
-                                <AvatarFallback>{res.senderName.charAt(0)}</AvatarFallback>
-                            </Avatar>
-                            <div className="flex-1">
-                                <div className="flex items-center justify-between">
-                                    <p className="font-semibold text-sm">{res.senderName}</p>
-                                    <p className="text-xs text-muted-foreground">{formatDate(res.createdAt)}</p>
-                                </div>
-                                <p className="text-sm mt-1">{res.message}</p>
-                            </div>
-                        </div>
-                    ))
+            </CardHeader>
+            <CardContent>
+                {loading ? (
+                    <div className="text-center p-8">Loading tickets...</div>
                 ) : (
-                    <p className="text-sm text-muted-foreground text-center py-4">No responses yet.</p>
+                    <TicketAccordion 
+                        tickets={tickets} 
+                        onStatusChange={handleStatusChange}
+                        onReply={handleReply}
+                    />
                 )}
-             </div>
-        </div>
-
-        <Separator />
-
-        {/* Reply Form */}
-        <div className="space-y-2">
-             <div className="flex justify-between items-center">
-                <h3 className="font-semibold text-sm">Your Reply</h3>
-                <Button variant="outline" size="sm" onClick={handleSuggestReply} disabled={aiLoading}>
-                    {aiLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
-                    Suggest Reply
-                </Button>
-             </div>
-          <Textarea
-            placeholder="Type your response here..."
-            rows={5}
-            value={reply}
-            onChange={(e) => setReply(e.target.value)}
-          />
-        </div>
-      </CardContent>
-      <CardFooter>
-        <Button onClick={handleSendReply} disabled={replyLoading || !reply.trim()}>
-            {replyLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          Send Reply
-        </Button>
-      </CardFooter>
-    </Card>
+            </CardContent>
+        </Card>
+    </div>
   );
 }

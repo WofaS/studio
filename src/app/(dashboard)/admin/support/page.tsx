@@ -3,9 +3,9 @@
 'use client';
 
 import { getAdminUsers } from '@/lib/firebase/admin-firestore';
-import { getAdminAllTicketsRT } from '@/lib/firebase/firestore';
+import { getAdminAllTicketsRT, updateTicketStatus, addTicketResponse } from '@/lib/firebase/firestore';
 import type { UserProfile } from '@/hooks/use-auth';
-import type { SupportTicket } from '@/lib/types';
+import type { SupportTicket, TicketResponse } from '@/lib/types';
 import {
   Card,
   CardContent,
@@ -13,10 +13,10 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Suspense, useState, useEffect } from 'react';
-import { TicketTable } from '@/components/ticket-table';
-import { TicketDetails } from './ticket-details';
+import { useState, useEffect } from 'react';
+import { TicketAccordion } from '@/components/ticket-table';
 import { useToast } from '@/hooks/use-toast';
+import { useAuth } from '@/hooks/use-auth';
 
 type TicketWithUserData = SupportTicket & {
     userName?: string;
@@ -27,18 +27,17 @@ type TicketWithUserData = SupportTicket & {
 
 export default function ManageTicketsPage() {
     const { toast } = useToast();
+    const { user } = useAuth();
     const [tickets, setTickets] = useState<TicketWithUserData[]>([]);
-    const [selectedTicket, setSelectedTicket] = useState<TicketWithUserData | null>(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         setLoading(true);
-        let users: UserProfile[] = [];
         let userMap = new Map<string, UserProfile>();
 
         const fetchUsers = async () => {
             try {
-                users = await getAdminUsers();
+                const users = await getAdminUsers();
                 userMap = new Map(users.map(u => [u.uid, u]));
             } catch (error) {
                 console.error("Failed to load users", error);
@@ -67,12 +66,7 @@ export default function ManageTicketsPage() {
             });
             
             setTickets(ticketsWithUserData);
-
-            if (selectedTicket) {
-                const updatedSelectedTicket = ticketsWithUserData.find(t => t.id === selectedTicket.id) || null;
-                setSelectedTicket(updatedSelectedTicket);
-            }
-             if (loading) setLoading(false);
+            if (loading) setLoading(false);
         };
 
         fetchUsers().then(() => {
@@ -92,43 +86,61 @@ export default function ManageTicketsPage() {
 
     }, []); // Run only on mount
 
-    const handleSelectTicket = (ticket: SupportTicket) => {
-        setSelectedTicket(ticket as TicketWithUserData);
-    }
 
-    const handleTicketUpdate = (updatedTicket: SupportTicket) => {
-       // The real-time listener will handle this update automatically.
-       // We just need to update the selected ticket state to reflect changes immediately in the details view.
-       const user = tickets.find(t => t.id === updatedTicket.id);
-       setSelectedTicket({...(user || {}), ...updatedTicket} as TicketWithUserData);
+  const handleReply = async (ticketId: string, replyText: string) => {
+    if (!user) {
+      toast({ variant: 'destructive', title: 'Not authenticated' });
+      return;
     }
+    try {
+      await addTicketResponse(ticketId, {
+        senderId: user.uid,
+        senderName: user.displayName || 'Admin',
+        message: replyText,
+      });
+      toast({ title: 'Reply sent!' });
+    } catch (error) {
+      console.error('Error sending reply:', error);
+      toast({
+        variant: 'destructive',
+        title: 'Error',
+        description: 'Could not send the reply.',
+      });
+    }
+  };
+
+  const handleStatusChange = async (ticketId: string, newStatus: SupportTicket['status']) => {
+     try {
+        await updateTicketStatus(ticketId, newStatus);
+        toast({ title: 'Status Updated!' });
+    } catch(err) {
+        console.error("Failed to update status", err);
+        toast({ variant: 'destructive', title: 'Error updating status' });
+    }
+  }
+
 
   return (
-    <div className="grid md:grid-cols-2 gap-6 items-start">
+    <div className="space-y-6">
         <Card>
             <CardHeader>
                 <CardTitle>Support Tickets</CardTitle>
                 <CardDescription>
-                View and manage all support tickets across the platform.
+                View and manage all support tickets across the platform. Click a ticket to see its conversation and respond.
                 </CardDescription>
             </CardHeader>
             <CardContent>
                 {loading ? (
                     <div className="text-center p-8">Loading tickets...</div>
                 ) : (
-                    <TicketTable 
+                    <TicketAccordion 
                         tickets={tickets} 
-                        onSelectTicket={handleSelectTicket}
-                        selectedTicketId={selectedTicket?.id}
+                        onStatusChange={handleStatusChange}
+                        onReply={handleReply}
                     />
                 )}
             </CardContent>
         </Card>
-        
-        <TicketDetails 
-            ticket={selectedTicket} 
-            onTicketUpdate={handleTicketUpdate} 
-        />
     </div>
   );
 }
