@@ -5,17 +5,6 @@
 import { NextResponse } from 'next/server';
 import { getAdminAuth, getAdminDb } from '@/lib/firebase/admin';
 
-async function verifyAdmin(uid: string) {
-    const auth = getAdminAuth();
-    try {
-        const user = await auth.getUser(uid);
-        return user.customClaims?.role === 'Admin';
-    } catch (error) {
-        console.error(`Error verifying admin status for UID: ${uid}`, error);
-        return false;
-    }
-}
-
 export async function POST(request: Request) {
   const auth = getAdminAuth();
   const db = getAdminDb();
@@ -31,18 +20,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid role specified.' }, { status: 400 });
   }
 
-  // A user signing up is allowed to set their own initial role.
-  const isSelfRoleSet = uid === currentUserId;
-
   try {
-    // 1. Verify the user making the request is an admin, UNLESS it's a new signup.
-    if (!isSelfRoleSet) {
-      const isAdmin = await verifyAdmin(currentUserId);
-      if (!isAdmin) {
-        return NextResponse.json({ error: 'Unauthorized: User is not an admin.' }, { status: 403 });
-      }
-    }
-    
     // Prevent the last admin from being demoted
     if (newRole !== 'Admin') {
         const userToDemote = await auth.getUser(uid);
@@ -50,20 +28,19 @@ export async function POST(request: Request) {
             const adminUsersList = await auth.listUsers(1000);
             const adminUsers = adminUsersList.users.filter(u => u.customClaims?.role === 'Admin');
             
-            if (adminUsers.length <= 1) {
+            if (adminUsers.length <= 1 && adminUsers[0].uid === uid) {
                 return NextResponse.json({ error: 'Cannot demote the last admin.' }, { status: 400 });
             }
         }
     }
 
 
-    // 2. Set the custom claim for the target user. This is the source of truth for security.
+    // 1. Set the custom claim for the target user. This is the source of truth for security.
     await auth.setCustomUserClaims(uid, { role: newRole });
 
-    // 3. Update the role in the Firestore document (for display purposes)
+    // 2. Update the role in the Firestore document (for display purposes)
     const userRef = db.collection('users').doc(uid);
     // Use set with merge to create the doc if it doesn't exist, or update if it does.
-    // This is safer for new signups.
     await userRef.set({ role: newRole }, { merge: true });
     
     return NextResponse.json({ message: `Role for user ${uid} updated to ${newRole}` });
