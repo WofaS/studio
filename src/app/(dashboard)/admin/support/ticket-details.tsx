@@ -88,11 +88,11 @@ export function TicketDetails({ ticket, onTicketUpdate }: TicketDetailsProps) {
         ...ticket,
         responses: [
             ...(ticket.responses || []),
-            { 
+            {
                 senderId: user.uid,
                 senderName: user.displayName || 'Admin',
                 message: reply,
-                createdAt: new Date()
+                createdAt: { seconds: Date.now() / 1000 } // Create a mock timestamp
             }
         ]
       }
@@ -110,7 +110,7 @@ export function TicketDetails({ ticket, onTicketUpdate }: TicketDetailsProps) {
       setReplyLoading(false);
     }
   };
-  
+
   const handleStatusChange = async (newStatus: SupportTicket['status']) => {
     if (!ticket) return;
     setStatusLoading(true);
@@ -204,7 +204,7 @@ export function TicketDetails({ ticket, onTicketUpdate }: TicketDetailsProps) {
         </div>
 
         <Separator />
-        
+
         {/* Reply Form */}
         <div className="space-y-2">
              <div className="flex justify-between items-center">
