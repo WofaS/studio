@@ -119,13 +119,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // This hook ensures the user is on the correct dashboard for their role.
   React.useEffect(() => {
     if (loading || !userProfile) {
-        return; // Wait until loading is finished and profile is available
+      return; // Wait until loading is finished and profile is available
     }
-    const expectedPathPrefix = `/${userProfile.role.toLowerCase()}`;
-    
-    // Allow access to the shared profile page, otherwise enforce role-based path
-    if (pathname !== '/profile' && !pathname.startsWith(expectedPathPrefix)) {
-        router.push(expectedPathPrefix);
+
+    const rolePath = `/${userProfile.role.toLowerCase()}`;
+
+    // If the user is not on their designated dashboard path, and not on the shared profile page, redirect them.
+    if (!pathname.startsWith(rolePath) && pathname !== '/profile') {
+      router.push(rolePath);
     }
   }, [userProfile, loading, pathname, router]);
 
