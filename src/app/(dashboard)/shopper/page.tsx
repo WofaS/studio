@@ -67,47 +67,53 @@ export default function ShopperDashboard() {
     if (user) {
       setLoading(true);
       setErrorState(null);
-      const unsubscribe = getShoppingListsForShopper(user.uid, (lists) => {
-        setShoppingLists(lists);
-        setErrorState(null); // Clear errors on successful fetch
-
-        const currentActiveListStillExists = lists.some(l => l.id === activeList?.id);
-        if (activeList && currentActiveListStillExists) {
-           setActiveList(lists.find(l => l.id === activeList.id) || null);
-        } else {
-           const firstActive = lists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled');
-           setActiveList(firstActive || null);
+      
+      const handleAuthChange = (currentUser: typeof user | null) => {
+        if (!currentUser) {
+            setLoading(false);
+            return;
         }
+        
+        const unsubscribe = getShoppingListsForShopper(currentUser.uid, (lists) => {
+            setShoppingLists(lists);
+            setErrorState(null); // Clear errors on successful fetch
 
-        setLoading(false);
-      }, (err: any) => {
-        console.error("Error fetching shopping lists:", err);
+            const currentActiveListStillExists = lists.some(l => l.id === activeList?.id);
+            if (activeList && currentActiveListStillExists) {
+               setActiveList(lists.find(l => l.id === activeList.id) || null);
+            } else {
+               const firstActive = lists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled');
+               setActiveList(firstActive || null);
+            }
 
-        if (err.code === 'failed-precondition' && err.message.includes('currently building')) {
-            setErrorState({ type: 'indexing', message: 'The database is being updated. This page will refresh automatically. This may take a few minutes.' });
-            // Optional: auto-retry after a delay
-            setTimeout(() => {
-                // This will trigger a re-fetch.
-                // A more sophisticated implementation might use a counter and backoff.
-                handleAuthChange(user); 
-            }, 30000); // Retry after 30 seconds
-        } else {
-            setErrorState({ type: 'generic', message: 'Could not fetch your shopping lists.' });
-            toast({
-                variant: 'destructive',
-                title: 'Error',
-                description: 'Could not fetch your shopping lists.'
-            });
-        }
-        setLoading(false);
-      });
+            setLoading(false);
+        }, (err: any) => {
+            console.error("Error fetching shopping lists:", err);
 
-      // A dummy function to re-trigger the useEffect if needed
-      const handleAuthChange = (user: any) => {
-        if (!user) setLoading(false);
+            if (err.code === 'failed-precondition' && err.message.includes('currently building')) {
+                setErrorState({ type: 'indexing', message: 'The database is being updated. This page will refresh automatically. This may take a few minutes.' });
+                // Optional: auto-retry after a delay
+                setTimeout(() => {
+                    handleAuthChange(user); 
+                }, 30000); // Retry after 30 seconds
+            } else {
+                setErrorState({ type: 'generic', message: 'Could not fetch your shopping lists.' });
+                toast({
+                    variant: 'destructive',
+                    title: 'Error',
+                    description: 'Could not fetch your shopping lists.'
+                });
+            }
+            setLoading(false);
+        });
+
+        return () => unsubscribe();
       };
-
-      return () => unsubscribe();
+      
+      const unsubscribe = handleAuthChange(user);
+      return () => {
+          if (unsubscribe) unsubscribe();
+      };
 
     } else {
         setLoading(false);
