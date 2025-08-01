@@ -73,59 +73,59 @@ export function ShoppingLists({
         <Accordion type="single" collapsible className="w-full">
             {lists.map((list) => (
                 <AccordionItem value={list.id} key={list.id}>
-                    <AccordionTrigger className="hover:bg-accent/50 px-4 rounded-md transition-colors group">
-                        <div className="flex justify-between w-full items-center">
-                            <div className="flex-1 text-left">
-                                <p className="font-semibold">{list.listName}</p>
-                                <p className="text-sm text-muted-foreground">{list.items.length} items &bull; Budget: GH₵{list.budget.toFixed(2)}</p>
+                    <div className="flex items-center group pr-4">
+                        <AccordionTrigger className="flex-1 hover:bg-accent/50 px-4 rounded-md transition-colors">
+                            <div className="flex justify-between w-full items-center">
+                                <div className="flex-1 text-left">
+                                    <p className="font-semibold">{list.listName}</p>
+                                    <p className="text-sm text-muted-foreground">{list.items.length} items &bull; Budget: GH₵{list.budget.toFixed(2)}</p>
+                                </div>
+                                <div className="flex items-center gap-4 pr-4">
+                                    <span className="text-sm text-muted-foreground hidden md:block">
+                                        {formatDate(list.createdAt)}
+                                    </span>
+                                    <Badge
+                                        className={cn(
+                                            list.status === 'Completed' && 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
+                                            list.status === 'In Progress' && 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
+                                            list.status === 'Pending' && 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200',
+                                            list.status === 'Cancelled' && 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
+                                            list.status === 'Assigned' && 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200',
+                                            "border-transparent"
+                                        )}
+                                    >
+                                        {list.status}
+                                    </Badge>
+                                </div>
                             </div>
-                             <div className="flex items-center gap-4 pr-4">
-                               <span className="text-sm text-muted-foreground hidden md:block">
-                                   {formatDate(list.createdAt)}
-                                </span>
-                               <Badge
-                                    className={cn(
-                                        'transition-opacity',
-                                        list.status === 'Completed' && 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
-                                        list.status === 'In Progress' && 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
-                                        list.status === 'Pending' && 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200',
-                                        list.status === 'Cancelled' && 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
-                                        list.status === 'Assigned' && 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200',
-                                        "border-transparent",
-                                        "group-hover:opacity-0"
-                                    )}
-                                >
-                                    {list.status}
-                                </Badge>
-                                {list.status === 'Pending' && (
-                                  <div className="absolute right-12 hidden group-hover:flex items-center gap-1 transition-all">
-                                    <Button variant="ghost" size="icon" className="h-8 w-8 hover:text-primary" onClick={(e) => { e.stopPropagation(); onEdit(list); }}>
-                                      <Pencil className="h-4 w-4" />
-                                    </Button>
-                                    <AlertDialog onOpenChange={(e) => e.stopPropagation()}>
-                                      <AlertDialogTrigger asChild>
-                                        <Button variant="ghost" size="icon" className="h-8 w-8 hover:text-destructive" onClick={(e) => e.stopPropagation()}>
-                                          <Trash2 className="h-4 w-4" />
+                        </AccordionTrigger>
+                        {list.status === 'Pending' && (
+                            <div className="flex items-center gap-1 transition-all">
+                                <Button variant="ghost" size="icon" className="h-8 w-8 hover:text-primary" onClick={() => onEdit(list)}>
+                                    <Pencil className="h-4 w-4" />
+                                </Button>
+                                <AlertDialog>
+                                    <AlertDialogTrigger asChild>
+                                        <Button variant="ghost" size="icon" className="h-8 w-8 hover:text-destructive">
+                                            <Trash2 className="h-4 w-4" />
                                         </Button>
-                                      </AlertDialogTrigger>
-                                      <AlertDialogContent onClick={(e) => e.stopPropagation()}>
+                                    </AlertDialogTrigger>
+                                    <AlertDialogContent>
                                         <AlertDialogHeader>
-                                          <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                                          <AlertDialogDescription>
-                                            This action cannot be undone. This will permanently delete your shopping list.
-                                          </AlertDialogDescription>
+                                            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                                            <AlertDialogDescription>
+                                                This action cannot be undone. This will permanently delete your shopping list.
+                                            </AlertDialogDescription>
                                         </AlertDialogHeader>
                                         <AlertDialogFooter>
-                                          <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                          <AlertDialogAction onClick={() => onDelete(list.id)}>Continue</AlertDialogAction>
+                                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                            <AlertDialogAction onClick={() => onDelete(list.id)}>Continue</AlertDialogAction>
                                         </AlertDialogFooter>
-                                      </AlertDialogContent>
-                                    </AlertDialog>
-                                  </div>
-                                )}
-                             </div>
-                        </div>
-                    </AccordionTrigger>
+                                    </AlertDialogContent>
+                                </AlertDialog>
+                            </div>
+                        )}
+                    </div>
                     <AccordionContent className="px-4 pt-2 pb-4 border-t bg-muted/20">
                         <div className="mb-4">
                            <p className="text-sm text-muted-foreground">Agent: <span className="font-medium text-foreground">{list.agentName || 'Unassigned'}</span></p>
