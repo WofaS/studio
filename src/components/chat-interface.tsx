@@ -5,7 +5,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { Send } from "lucide-react"
+import { Send, User } from "lucide-react"
 import type { ChatMessage as ChatMessageType, ShoppingList } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth";
@@ -20,23 +20,28 @@ type ChatInterfaceProps = {
 }
 
 export function ChatInterface({ activeList }: ChatInterfaceProps) {
-  const { user } = useAuth();
+  const { user, userProfile } = useAuth();
   const [messages, setMessages] = useState<ChatMessageType[]>([]);
   const [newMessage, setNewMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  const chatPartnerName = userProfile?.role === 'Shopper' 
+    ? activeList?.agentName || 'Agent' 
+    : activeList?.shopperName || 'Shopper';
 
   useEffect(() => {
     let unsubscribe: Unsubscribe | undefined;
-    if (activeList && activeList.id) {
+    if (activeList?.id) {
         setLoading(true);
+        setMessages([]);
         unsubscribe = getChatMessages(activeList.id, (newMessages) => {
             setMessages(newMessages);
             setLoading(false);
         });
     } else {
         setMessages([]);
+        setLoading(false);
     }
 
     return () => {
@@ -69,49 +74,50 @@ export function ChatInterface({ activeList }: ChatInterfaceProps) {
     }
   }
   
-  const canChat = activeList && activeList.status !== 'Pending' && activeList.status !== 'Cancelled';
+  const canChat = activeList && (activeList.status === 'Assigned' || activeList.status === 'In Progress');
 
   return (
-    <Card>
+    <Card className="h-[calc(100vh-8rem)] flex flex-col">
       <CardHeader>
-        <CardTitle className="font-headline">Chat with {activeList?.agentName ? 'Agent' : 'Agent'}</CardTitle>
+        <CardTitle className="font-headline flex items-center gap-2">
+            <User className="w-5 h-5" />
+            <span>Chat with {chatPartnerName}</span>
+        </CardTitle>
         <CardDescription>
-          {canChat ? `Chat for: ${activeList.listName}` : 'Select an active list to start chatting.'}
+          {activeList ? `Regarding: ${activeList.listName}` : 'Select a job to start chatting.'}
         </CardDescription>
       </CardHeader>
-      <CardContent>
-        <div className="space-y-4">
-          <div className="space-y-6 h-80 overflow-y-auto p-4 border rounded-md bg-muted/50 flex flex-col">
+      <CardContent className="flex-grow flex flex-col gap-4">
+        <div className="space-y-6 flex-grow overflow-y-auto p-4 border rounded-md bg-muted/50 flex flex-col">
             {loading ? (
-                <div className="flex flex-col gap-4">
-                    <Skeleton className="h-12 w-3/4 self-end" />
-                    <Skeleton className="h-16 w-3/4 self-start" />
-                    <Skeleton className="h-8 w-1/2 self-end" />
+                <div className="flex flex-col gap-4 m-auto">
+                    <Skeleton className="h-12 w-48 self-end" />
+                    <Skeleton className="h-16 w-48 self-start" />
+                    <Skeleton className="h-8 w-32 self-end" />
                 </div>
             ) : messages.length === 0 ? (
                 <div className="text-center text-muted-foreground h-full flex items-center justify-center">
-                    {canChat ? "No messages yet. Say hello!" : "No active chat."}
+                    {canChat ? "No messages yet. Say hello!" : activeList ? `Chat will be enabled when the job is in progress.` : "No active chat."}
                 </div>
             ): messages.map((msg) => (
               <ChatMessage key={msg.id} {...msg} isSender={msg.senderId === user?.uid} />
             ))}
             <div ref={messagesEndRef} />
-          </div>
-          <form onSubmit={handleSendMessage} className="flex items-center space-x-2">
-            <Input
-              type="text"
-              placeholder="Type your message..."
-              className="flex-1"
-              value={newMessage}
-              onChange={(e) => setNewMessage(e.target.value)}
-              disabled={!canChat}
-            />
-            <Button type="submit" size="icon" disabled={!canChat || !newMessage.trim()}>
-              <Send className="h-4 w-4" />
-              <span className="sr-only">Send</span>
-            </Button>
-          </form>
         </div>
+        <form onSubmit={handleSendMessage} className="flex items-center space-x-2">
+        <Input
+            type="text"
+            placeholder={canChat ? "Type your message..." : "Chat is disabled"}
+            className="flex-1"
+            value={newMessage}
+            onChange={(e) => setNewMessage(e.target.value)}
+            disabled={!canChat}
+        />
+        <Button type="submit" size="icon" disabled={!canChat || !newMessage.trim()}>
+            <Send className="h-4 w-4" />
+            <span className="sr-only">Send</span>
+        </Button>
+        </form>
       </CardContent>
     </Card>
   )

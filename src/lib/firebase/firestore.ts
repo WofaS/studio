@@ -42,6 +42,12 @@ export async function updateShoppingList(listId: string, data: Partial<ShoppingL
     await updateDoc(listRef, data);
 }
 
+export async function updateShoppingListStatus(listId: string, status: ShoppingList['status']) {
+    const listRef = doc(db, 'lists', listId);
+    await updateDoc(listRef, { status });
+}
+
+
 export async function deleteShoppingList(listId: string) {
     const listRef = doc(db, 'lists', listId);
     await deleteDoc(listRef);
@@ -89,13 +95,17 @@ export function getPendingShoppingLists(
         orderBy('createdAt', 'desc')
     );
 
-    return onSnapshot(q, (snapshot) => {
+    const unsubscribe = onSnapshot(q, (snapshot) => {
         const lists = snapshot.docs.map(doc => ({
             id: doc.id,
             ...doc.data()
         } as ShoppingList));
         callback(lists);
-    }, onError);
+    }, (err) => {
+        console.error('Error getting pending shopping lists:', err);
+        onError(err);
+    });
+    return unsubscribe;
 }
 
 export function getShoppingListsForAgent(
@@ -110,13 +120,17 @@ export function getShoppingListsForAgent(
         orderBy('createdAt', 'desc')
     );
 
-    return onSnapshot(q, (snapshot) => {
+     const unsubscribe = onSnapshot(q, (snapshot) => {
         const lists = snapshot.docs.map(doc => ({
             id: doc.id,
             ...doc.data()
         } as ShoppingList));
         callback(lists);
-    }, onError);
+    }, (err) => {
+        console.error('Error getting agent shopping lists:', err);
+        onError(err);
+    });
+    return unsubscribe;
 }
 
 export async function acceptShoppingList(listId: string, agentId: string, agentName: string) {
@@ -156,7 +170,7 @@ export function getTicketsForUser(
     const ticketsCol = collection(db, 'tickets');
     const q = query(ticketsCol, where("userId", "==", userId), orderBy('createdAt', 'desc'));
 
-    return onSnapshot(q, (snapshot) => {
+    const unsubscribe = onSnapshot(q, (snapshot) => {
         const tickets = snapshot.docs.map(doc => ({
             id: doc.id,
             ...doc.data()
@@ -166,6 +180,7 @@ export function getTicketsForUser(
         console.error("Error in getTicketsForUser snapshot:", err);
         onError(err);
     });
+    return unsubscribe;
 }
 
 
@@ -201,13 +216,14 @@ export function getChatMessages(listId: string, callback: (messages: ChatMessage
     const messagesCol = collection(db, 'chats', listId, 'messages');
     const q = query(messagesCol, orderBy('timestamp', 'asc'), limit(50));
 
-    return onSnapshot(q, (querySnapshot) => {
+    const unsubscribe = onSnapshot(q, (querySnapshot) => {
         const messages = querySnapshot.docs.map(doc => ({
             id: doc.id,
             ...doc.data(),
         } as ChatMessage));
         callback(messages);
     });
+    return unsubscribe;
 }
 
 export async function sendChatMessage(listId: string, messageData: { text: string; senderId: string; senderName: string; photoURL: string; }) {

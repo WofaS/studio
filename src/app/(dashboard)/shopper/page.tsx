@@ -63,32 +63,29 @@ export default function ShopperDashboard() {
   const [activeList, setActiveList] = useState<ShoppingList | null>(null);
 
 
-  useEffect(() => {
+ useEffect(() => {
     if (!user?.uid) {
       setLoading(false);
       return;
     }
-
+  
     setLoading(true);
-    
+
     const unsubscribe = getShoppingListsForShopper(
       user.uid,
       (lists) => {
         setShoppingLists(lists);
         setErrorState(null);
 
-        // This logic ensures the active list selection is stable across re-renders
         setActiveList(prevActiveList => {
-            const currentActiveListStillExists = lists.some(l => l.id === prevActiveList?.id);
-            if (currentActiveListStillExists) {
-                // Return the updated version of the list if it's still there
-                return lists.find(l => l.id === prevActiveList!.id) || null;
-            }
-            // If the active list is gone, try to find a new one that's suitable for chat
-            return lists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled') || null;
+          if (!prevActiveList) {
+             return lists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled') || null;
+          }
+          const updatedActiveList = lists.find(l => l.id === prevActiveList.id);
+          return updatedActiveList || lists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled') || null;
         });
         
-        setLoading(false);
+        if (loading) setLoading(false);
       },
       (err: any) => {
         console.error("Error fetching shopping lists:", err);
@@ -97,17 +94,11 @@ export default function ShopperDashboard() {
             setErrorState({ type: 'indexing', message: 'The database is being updated. This page will refresh automatically. This may take a few minutes.' });
         } else {
             setErrorState({ type: 'generic', message: 'Could not fetch your shopping lists.' });
-            toast({
-                variant: 'destructive',
-                title: 'Error',
-                description: 'Could not fetch your shopping lists.'
-            });
         }
         setLoading(false);
       }
     );
 
-    // Cleanup subscription on unmount
     return () => unsubscribe();
   }, [user?.uid]);
 
@@ -198,7 +189,7 @@ export default function ShopperDashboard() {
 
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
       <div className="lg:col-span-2 space-y-6">
         <Card className="transform transition-all duration-300 hover:shadow-lg">
           <CardHeader className="flex flex-row items-center justify-between">
@@ -227,7 +218,7 @@ export default function ShopperDashboard() {
         
         {renderContent()}
       </div>
-      <div className="lg:col-span-1">
+      <div className="lg:col-span-1 sticky top-6">
         <ChatInterface activeList={activeList} />
       </div>
     </div>
