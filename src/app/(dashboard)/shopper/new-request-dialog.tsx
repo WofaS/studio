@@ -1,8 +1,8 @@
 
 'use client';
 
-import { useState } from 'react';
-import { useForm, useFieldArray } from 'react-hook-form';
+import { useState, useEffect } from 'react';
+import { useForm, useFieldArray, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import {
@@ -29,7 +29,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/use-auth';
 import { createShoppingList } from '@/lib/firebase/firestore';
-import { Loader2, PlusCircle, Trash2 } from 'lucide-react';
+import { Loader2, PlusCircle, Trash2, DollarSign } from 'lucide-react';
 import type { ShoppingList, ShoppingListItem } from '@/lib/types';
 import { Separator } from '@/components/ui/separator';
 
@@ -39,11 +39,12 @@ const listItemSchema = z.object({
   id: z.string(),
   name: z.string().min(2, 'Item name must be at least 2 characters.'),
   description: z.string().optional(),
+  quantity: z.coerce.number().min(1, 'Quantity must be at least 1.'),
+  price: z.coerce.number().min(0, 'Price must be a positive number.'),
 });
 
 const listSchema = z.object({
   listName: z.string().min(3, 'List name must be at least 3 characters.'),
-  budget: z.coerce.number().min(0, 'Budget must be a positive number.'),
   items: z.array(listItemSchema).min(1, 'You must add at least one item.'),
 });
 
@@ -53,6 +54,26 @@ type NewListDialogProps = {
   onOpenChange: (open: boolean) => void;
   onSuccess: (newList: ShoppingList) => void;
 };
+
+function TotalBudget({ control }: { control: any }) {
+    const items = useWatch({
+        control,
+        name: 'items',
+    });
+
+    const total = items.reduce((acc: number, item: any) => {
+        const quantity = typeof item.quantity === 'number' ? item.quantity : 0;
+        const price = typeof item.price === 'number' ? item.price : 0;
+        return acc + (quantity * price);
+    }, 0);
+
+    return (
+        <div className="flex items-center justify-between rounded-lg bg-secondary text-secondary-foreground p-3">
+            <span className="font-semibold">Total Budgeted Amount</span>
+            <span className="font-bold text-lg">${total.toFixed(2)}</span>
+        </div>
+    )
+}
 
 export function NewListDialog({
   children,
@@ -68,8 +89,7 @@ export function NewListDialog({
     resolver: zodResolver(listSchema),
     defaultValues: {
       listName: '',
-      budget: 0,
-      items: [{ id: generateUniqueId(), name: '', description: '' }],
+      items: [{ id: generateUniqueId(), name: '', description: '', quantity: 1, price: 0 }],
     },
   });
 
@@ -77,7 +97,6 @@ export function NewListDialog({
     control: form.control,
     name: "items",
   });
-
 
   const onSubmit = async (values: z.infer<typeof listSchema>) => {
     if (!user || !userProfile) {
@@ -90,9 +109,12 @@ export function NewListDialog({
     }
     setLoading(true);
 
+    const totalBudget = values.items.reduce((acc, item) => acc + (item.quantity * item.price), 0);
+
     try {
       const newListData = {
         ...values,
+        budget: totalBudget,
         shopperId: user.uid,
         shopperName: userProfile.displayName || 'Unknown Shopper',
         status: 'Pending' as const,
@@ -114,8 +136,7 @@ export function NewListDialog({
       onSuccess(createdList);
       form.reset({
         listName: '',
-        budget: 0,
-        items: [{ id: generateUniqueId(), name: '', description: '' }],
+        items: [{ id: generateUniqueId(), name: '', description: '', quantity: 1, price: 0 }],
       });
       onOpenChange(false);
     } catch (error) {
@@ -133,99 +154,126 @@ export function NewListDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Create New Shopping List</DialogTitle>
           <DialogDescription>
-            Name your list, set a budget, and add the items you want.
+            Name your list and add the items you want with quantities and prices.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-               <FormField
-                  control={form.control}
-                  name="listName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>List Name</FormLabel>
-                      <FormControl>
-                        <Input placeholder="e.g., Weekly Groceries" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="budget"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Total Budget ($)</FormLabel>
-                      <FormControl>
-                        <Input type="number" placeholder="e.g., 150" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-            </div>
+            <FormField
+                control={form.control}
+                name="listName"
+                render={({ field }) => (
+                <FormItem>
+                    <FormLabel>List Name</FormLabel>
+                    <FormControl>
+                    <Input placeholder="e.g., Weekly Groceries" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                </FormItem>
+                )}
+            />
             
             <Separator />
             
-            <div className="space-y-4 max-h-64 overflow-y-auto pr-2">
-                {fields.map((field, index) => (
-                    <div key={field.id} className="p-4 border rounded-lg space-y-3 relative">
-                         <FormLabel className="text-base">Item #{index + 1}</FormLabel>
-                        <FormField
-                            control={form.control}
-                            name={`items.${index}.name`}
-                            render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel className="text-xs">Item Name</FormLabel>
-                                    <FormControl>
-                                        <Input placeholder="e.g., Nike Air Max 90" {...field} />
-                                    </FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-                         <FormField
-                            control={form.control}
-                            name={`items.${index}.description`}
-                            render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel className="text-xs">Details (optional)</FormLabel>
-                                    <FormControl>
-                                        <Textarea rows={2} placeholder="Size, color, quantity, etc." {...field} />
-                                    </FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-                         {fields.length > 1 && (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="absolute top-2 right-2 text-muted-foreground hover:text-destructive"
-                                onClick={() => remove(index)}
-                            >
-                                <Trash2 className="h-4 w-4" />
-                            </Button>
-                        )}
-                    </div>
-                ))}
+            <div className="space-y-4 max-h-[40vh] overflow-y-auto pr-2">
+                {fields.map((field, index) => {
+                    const watchedItem = useWatch({ control: form.control, name: `items.${index}` });
+                    const itemTotal = (watchedItem.quantity || 0) * (watchedItem.price || 0);
+
+                    return (
+                        <div key={field.id} className="p-4 border rounded-lg space-y-4 relative bg-muted/50">
+                            <div className="flex justify-between items-center">
+                                <FormLabel className="text-base font-semibold">Item #{index + 1}</FormLabel>
+                                {fields.length > 1 && (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        className="text-muted-foreground hover:text-destructive"
+                                        onClick={() => remove(index)}
+                                    >
+                                        <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                )}
+                            </div>
+                            <FormField
+                                control={form.control}
+                                name={`items.${index}.name`}
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel className="text-xs">Item Name</FormLabel>
+                                        <FormControl>
+                                            <Input placeholder="e.g., Nike Air Max 90" {...field} />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                            <div className="grid grid-cols-2 gap-4">
+                                <FormField
+                                    control={form.control}
+                                    name={`items.${index}.quantity`}
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel className="text-xs">Quantity</FormLabel>
+                                            <FormControl>
+                                                <Input type="number" placeholder="1" {...field} />
+                                            </FormControl>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                                <FormField
+                                    control={form.control}
+                                    name={`items.${index}.price`}
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel className="text-xs">Price ($)</FormLabel>
+                                            <FormControl>
+                                                <Input type="number" placeholder="150.00" step="0.01" {...field} />
+                                            </FormControl>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                            </div>
+                            <FormField
+                                control={form.control}
+                                name={`items.${index}.description`}
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel className="text-xs">Details (optional)</FormLabel>
+                                        <FormControl>
+                                            <Textarea rows={2} placeholder="Size, color, etc." {...field} />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                            <div className="text-right font-semibold text-sm">
+                                Item Total: ${itemTotal.toFixed(2)}
+                            </div>
+                        </div>
+                    )
+                })}
             </div>
 
             <Button
                 type="button"
                 variant="outline"
                 className="w-full"
-                onClick={() => append({ id: generateUniqueId(), name: '', description: '' })}>
+                onClick={() => append({ id: generateUniqueId(), name: '', description: '', quantity: 1, price: 0 })}>
                 <PlusCircle className="mr-2 h-4 w-4" />
                 Add Another Item
             </Button>
+
+            <Separator />
+
+            <TotalBudget control={form.control} />
 
 
             <DialogFooter>

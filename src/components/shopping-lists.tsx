@@ -1,3 +1,4 @@
+
 import {
   Card,
   CardContent,
@@ -15,6 +16,7 @@ import { Badge } from '@/components/ui/badge';
 import type { ShoppingList } from '@/lib/types';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type ShoppingListsProps = {
   title: string;
@@ -76,18 +78,33 @@ export function ShoppingLists({
                              </div>
                         </div>
                     </AccordionTrigger>
-                    <AccordionContent className="px-4 pt-2 pb-4 border-t">
-                        <div className="mb-2">
+                    <AccordionContent className="px-4 pt-2 pb-4 border-t bg-muted/20">
+                        <div className="mb-4">
                            <p className="text-sm text-muted-foreground">Agent: <span className="font-medium text-foreground">{list.agentName || 'Unassigned'}</span></p>
                         </div>
-                        <ul className="space-y-2">
-                            {list.items.map(item => (
-                                <li key={item.id} className="p-3 bg-muted/50 rounded-md">
-                                    <p className="font-semibold">{item.name}</p>
-                                    {item.description && <p className="text-sm text-muted-foreground pl-2">{item.description}</p>}
-                                </li>
-                            ))}
-                        </ul>
+                         <Table>
+                            <TableHeader>
+                                <TableRow>
+                                <TableHead>Item</TableHead>
+                                <TableHead className="text-center">Qty</TableHead>
+                                <TableHead className="text-right">Price</TableHead>
+                                <TableHead className="text-right">Total</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {list.items.map(item => (
+                                    <TableRow key={item.id}>
+                                        <TableCell>
+                                            <p className="font-semibold">{item.name}</p>
+                                            {item.description && <p className="text-xs text-muted-foreground">{item.description}</p>}
+                                        </TableCell>
+                                        <TableCell className="text-center">{item.quantity}</TableCell>
+                                        <TableCell className="text-right">${item.price.toFixed(2)}</TableCell>
+                                        <TableCell className="text-right font-medium">${(item.quantity * item.price).toFixed(2)}</TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
                     </AccordionContent>
                 </AccordionItem>
             ))}

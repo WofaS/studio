@@ -1,7 +1,10 @@
+
 export type ShoppingListItem = {
-  id: string; // Add an ID for mapping and keys
+  id: string;
   name: string;
   description?: string;
+  quantity: number;
+  price: number;
 };
 
 export type ShoppingList = {
