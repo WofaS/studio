@@ -37,6 +37,7 @@ type TicketTableProps = {
 
 function formatDate(timestamp: SupportTicket['createdAt']) {
     if (!timestamp) return 'N/A';
+    // The timestamp can be a number (from server) or a Firestore Timestamp (from client)
     const date = typeof timestamp === 'number' 
         ? new Date(timestamp) 
         : new Date(timestamp.seconds * 1000);

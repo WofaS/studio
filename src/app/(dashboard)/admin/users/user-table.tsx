@@ -32,7 +32,8 @@ type UserManagementTableProps = {
 
 function formatDate(timestamp: any) {
     if (!timestamp) return 'N/A';
-    const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+    // The timestamp is now passed as a number (milliseconds) from the server component
+    const date = new Date(timestamp);
     return format(date, "MMM d, yyyy");
 }
 
