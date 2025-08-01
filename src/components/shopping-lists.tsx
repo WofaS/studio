@@ -40,6 +40,8 @@ type ShoppingListsProps = {
   lists: ShoppingList[];
   onEdit: (list: ShoppingList) => void;
   onDelete: (listId: string) => void;
+  onSelectList?: (list: ShoppingList) => void;
+  activeListId?: string;
 };
 
 function formatDate(timestamp: ShoppingList['createdAt']) {
@@ -57,7 +59,16 @@ export function ShoppingLists({
   lists,
   onEdit,
   onDelete,
+  onSelectList,
+  activeListId,
 }: ShoppingListsProps) {
+
+  const handleTriggerClick = (list: ShoppingList) => {
+    if (onSelectList && list.status !== 'Pending' && list.status !== 'Cancelled') {
+      onSelectList(list);
+    }
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -70,11 +81,14 @@ export function ShoppingLists({
                 No lists to display. Create one to get started!
             </div>
         ) : (
-        <Accordion type="single" collapsible className="w-full">
+        <Accordion type="single" collapsible className="w-full" defaultValue={activeListId}>
             {lists.map((list) => (
-                <AccordionItem value={list.id} key={list.id}>
-                    <div className="flex items-center group pr-4">
-                        <AccordionTrigger className="flex-1 hover:bg-accent/50 px-4 rounded-md transition-colors">
+                <AccordionItem value={list.id} key={list.id} data-active={list.id === activeListId}>
+                    <div className="flex items-center group pr-4" >
+                        <AccordionTrigger 
+                            className="flex-1 hover:bg-accent/50 px-4 rounded-md transition-colors data-[state=open]:bg-accent/80 data-[active=true]:bg-accent"
+                            onClick={() => handleTriggerClick(list)}
+                        >
                             <div className="flex justify-between w-full items-center">
                                 <div className="flex-1 text-left">
                                     <p className="font-semibold">{list.listName}</p>

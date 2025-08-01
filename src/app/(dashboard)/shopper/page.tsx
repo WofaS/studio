@@ -28,6 +28,8 @@ export default function ShopperDashboard() {
   const [listToEdit, setListToEdit] = useState<ShoppingList | null>(null);
   const [shoppingLists, setShoppingLists] = useState<ShoppingList[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activeList, setActiveList] = useState<ShoppingList | null>(null);
+
 
   useEffect(() => {
     if (user) {
@@ -35,6 +37,11 @@ export default function ShopperDashboard() {
       getShoppingListsForShopper(user.uid)
         .then(lists => {
           setShoppingLists(lists);
+          // Set the first assigned list as active by default
+          const firstActive = lists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled');
+          if (firstActive) {
+            setActiveList(firstActive);
+          }
         })
         .catch(err => {
             console.error("Error fetching shopping lists:", err);
@@ -78,6 +85,9 @@ export default function ShopperDashboard() {
     try {
       await deleteShoppingList(listId);
       setShoppingLists(prevLists => prevLists.filter(l => l.id !== listId));
+      if (activeList?.id === listId) {
+        setActiveList(null);
+      }
       toast({
         title: 'List Deleted',
         description: 'Your shopping list has been successfully deleted.',
@@ -133,15 +143,17 @@ export default function ShopperDashboard() {
         ) : (
             <ShoppingLists
             title="My Shopping Lists"
-            description="Here's a list of your recent shopping lists."
+            description="Click on an assigned list to view the chat."
             lists={shoppingLists}
             onEdit={handleEdit}
             onDelete={handleDelete}
+            onSelectList={setActiveList}
+            activeListId={activeList?.id}
             />
         )}
       </div>
       <div className="lg:col-span-1">
-        <ChatInterface />
+        <ChatInterface activeList={activeList} />
       </div>
     </div>
   );

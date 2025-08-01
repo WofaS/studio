@@ -1,8 +1,9 @@
 
 
-import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc } from "firebase/firestore";
+
+import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit } from "firebase/firestore";
 import { app } from "./config";
-import type { ShoppingList, SupportTicket } from "@/lib/types";
+import type { ShoppingList, SupportTicket, ChatMessage } from "@/lib/types";
 
 const db = getFirestore(app);
 
@@ -112,4 +113,27 @@ export async function getAllTickets(): Promise<SupportTicket[]> {
 export async function updateTicketStatus(ticketId: string, status: SupportTicket['status']) {
     const ticketRef = doc(db, 'tickets', ticketId);
     await updateDoc(ticketRef, { status });
+}
+
+
+// ===== CHAT FUNCTIONS =====
+export function getChatMessages(listId: string, callback: (messages: ChatMessage[]) => void) {
+    const messagesCol = collection(db, 'chats', listId, 'messages');
+    const q = query(messagesCol, orderBy('timestamp', 'asc'), limit(50));
+
+    return onSnapshot(q, (querySnapshot) => {
+        const messages = querySnapshot.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data(),
+        } as ChatMessage));
+        callback(messages);
+    });
+}
+
+export async function sendChatMessage(listId: string, messageData: { text: string; senderId: string; senderName: string; photoURL: string; }) {
+    const messagesCol = collection(db, 'chats', listId, 'messages');
+    await addDoc(messagesCol, {
+        ...messageData,
+        timestamp: serverTimestamp(),
+    });
 }

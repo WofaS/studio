@@ -1,5 +1,6 @@
 
 
+
 export type ShoppingListItem = {
   id: string;
   name: string;
@@ -68,11 +69,15 @@ export type SupportTicket = {
 
 
 export type ChatMessage = {
-    name: string;
-    message: string;
-    time: string;
-    isSender: boolean;
-    avatar: string;
+    id: string;
+    text: string;
+    senderId: string;
+    senderName: string;
+    photoURL: string;
+    timestamp: {
+        seconds: number;
+        nanoseconds: number;
+    } | null;
 }
 
 export type { UserProfile } from '@/hooks/use-auth';
