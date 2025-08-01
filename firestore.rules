@@ -1,43 +1,42 @@
+
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper function to check if a user is an admin
-    function isAdmin() {
-      return request.auth.token.role == 'Admin';
-    }
-
-    // Users can update their own profile, but cannot change their role or verified status
-    // Admins can update any user profile
+    // Users can only read their own profile, but any authenticated user can create one.
     match /users/{userId} {
-      allow read; // Anyone can read user profiles for display names etc.
-      allow update: if request.auth.uid == userId
-                      && !('role' in request.resource.data)
-                      && !('verified' in request.resource.data);
-      allow update: if isAdmin(); // Admins can update anything
-      allow create: if request.auth.uid == userId;
+      allow read, update, delete: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null;
     }
 
-    // Shoppers can create, read, update, delete their own lists.
-    // Agents can read assigned lists.
-    // Admins can do anything.
+    // Rules for Shopping Lists
     match /lists/{listId} {
-      allow read, update, delete: if request.auth.uid == resource.data.shopperId || request.auth.uid == resource.data.agentId || isAdmin();
-      allow create: if request.auth.uid == request.resource.data.shopperId;
+      // Shoppers can create, read, update, and delete their own lists.
+      // Agents can read lists assigned to them.
+      allow read: if request.auth != null && (request.auth.uid == resource.data.shopperId || request.auth.uid == resource.data.agentId);
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.shopperId;
+      allow update, delete: if request.auth != null && request.auth.uid == resource.data.shopperId;
+
+      // Allow agents to accept a job (update status and agentId)
+      // This is handled more securely in the transaction itself, but this rule allows the client call.
+      allow update: if request.auth != null && resource.data.agentId == null && request.resource.data.agentId == request.auth.uid;
     }
 
+    // Rules for Chats
     match /chats/{listId}/messages/{messageId} {
-        allow read, create: if get(/databases/$(database)/documents/lists/$(listId)).data.shopperId == request.auth.uid || get(/databases/$(database)/documents/lists/$(listId)).data.agentId == request.auth.uid || isAdmin();
+      // Only the shopper or the assigned agent can read or write messages.
+      allow read, create: if request.auth != null && (request.auth.uid == get(/databases/$(database)/documents/lists/$(listId)).data.shopperId || request.auth.uid == get(/databases/$(database)/documents/lists/$(listId)).data.agentId);
+    }
+    
+    // Rules for Support Tickets
+    match /tickets/{ticketId} {
+        // Admins can read/write any ticket.
+        // Users can create tickets for themselves.
+        // Users can read tickets they created.
+        allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
+        allow read, update: if request.auth != null && (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin' || request.auth.uid == resource.data.userId);
     }
 
-    // Users can create tickets.
-    // Users can read their own tickets.
-    // Admins can read/update all tickets.
-    match /tickets/{ticketId} {
-        allow create: if request.auth.uid == request.resource.data.userId;
-        allow read: if request.auth.uid == resource.data.userId || isAdmin();
-        allow update: if isAdmin();
-    }
   }
 }
