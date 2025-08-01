@@ -3,67 +3,51 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // Helper functions
+    
     function isOwner(userId) {
       return request.auth.uid == userId;
     }
 
     function isAdmin() {
-      return request.auth.token.role == 'Admin';
-    }
-    
-    function isVerifiedAgent() {
-        return request.auth.token.role == 'Agent' && request.auth.token.verified == true;
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
     }
 
-    // User profiles can only be read by anyone, but only updated by the owner or an admin.
     match /users/{userId} {
-      allow read: if request.auth != null;
-      allow update: if isOwner(userId) || isAdmin();
-      // Only admins can create or delete users (via the API)
-      allow create, delete: if isAdmin();
+      // Anyone can create their own user document
+      allow create: if request.auth != null;
+      // Only the user themselves or an admin can read/update their own data
+      allow read, update: if isOwner(userId) || isAdmin();
     }
 
-    // Shopping lists
     match /lists/{listId} {
       allow read: if request.auth != null;
-      // Anyone can create a list.
+      // Allow create for any authenticated user
       allow create: if request.auth != null;
-      // Only the shopper (if status is pending), assigned agent, or an admin can update
-      allow update: if isAdmin() || 
-                       (isOwner(resource.data.shopperId) && resource.data.status == 'Pending') ||
-                       isOwner(resource.data.agentId);
-      // Only the shopper can delete, and only if it's pending.
+      // Allow update if user is shopper, assigned agent, or an admin
+      allow update: if isOwner(resource.data.shopperId) || isOwner(resource.data.agentId) || isAdmin();
+      // Allow delete only for the shopper who created it AND if it's still pending
       allow delete: if isOwner(resource.data.shopperId) && resource.data.status == 'Pending';
     }
 
-    // Chat messages
-    match /chats/{listId}/messages/{messageId} {
-        allow read, create: if request.auth != null && (
-            isOwner(get(/databases/$(database)/documents/lists/$(listId)).data.shopperId) ||
-            isOwner(get(/databases/$(database)/documents/lists/$(listId)).data.agentId) ||
-            isAdmin()
-        );
-    }
-    
-    // Support Tickets
-    match /tickets/{ticketId} {
-      allow read: if isOwner(resource.data.userId) || isAdmin();
-      // User can create their own ticket
-      allow create: if isOwner(request.resource.data.userId);
-      // The owner of the ticket or an admin can update it (e.g., to add a reply or change status)
-      allow update: if isOwner(resource.data.userId) || isAdmin();
-      // Only admins can delete tickets
-      allow delete: if isAdmin();
+    match /chats/{listId}/{messageId} {
+      // Anyone involved in the list can read/write messages
+      allow read, create: if get(/databases/$(database)/documents/lists/$(listId)).data.shopperId == request.auth.uid || get(/databases/$(database)/documents/lists/$(listId)).data.agentId == request.auth.uid;
     }
 
-    // Notifications
-    match /notifications/{notificationId} {
-      // Users can read, update (e.g., mark as read), or delete their own notifications.
-      allow read, update, delete: if isOwner(resource.data.recipientId);
-      // Any authenticated user can create a notification (e.g., a user for an admin, or an admin for a user).
+    match /tickets/{ticketId} {
       allow create: if request.auth != null;
+      // Admins can list all tickets. For single reads, check ownership or admin role.
+      allow list: if isAdmin();
+      allow get: if isOwner(resource.data.userId) || isAdmin();
+      // A user can update their own ticket, or an admin can update any ticket
+      allow update: if isOwner(resource.data.userId) || isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+        // A user can only read/update their own notifications
+        allow get, list, update: if isOwner(request.resource.data.recipientId);
+        // Any authenticated user can create a notification (for others)
+        allow create: if request.auth != null;
     }
   }
 }
