@@ -48,7 +48,7 @@ export default function LoginPage() {
     setError('');
     try {
       const profile = await login(email, password);
-      handleRedirect(profile.role);
+      // The useEffect above will handle the redirect once userProfile is set.
     } catch (err: any) {
       setError(err.message || 'Failed to login.');
       setLoading(false);
@@ -61,7 +61,7 @@ export default function LoginPage() {
     setError('');
     try {
         const profile = await loginWithGoogle();
-        handleRedirect(profile.role);
+        // The useEffect above will handle the redirect once userProfile is set.
     } catch (err: any) {
         console.error("Google Login Error:", err);
         setError(err.message || 'Failed to login with Google.');
@@ -73,7 +73,7 @@ export default function LoginPage() {
   const showSpinner = loading || googleLoading || authLoading;
 
   // Don't render the form if we are still checking auth state and might redirect.
-  if (authLoading) {
+  if (authLoading && !userProfile) {
     return (
        <div className="flex items-center justify-center min-h-screen">
           <Loader2 className="h-8 w-8 animate-spin" />
