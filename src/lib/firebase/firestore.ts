@@ -1,4 +1,5 @@
 
+
 import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp, arrayUnion, runTransaction } from "firebase/firestore";
 import { app } from "./config";
 import type { ShoppingList, SupportTicket, ChatMessage, UserProfile } from "@/lib/types";
@@ -28,10 +29,14 @@ export async function updateUserVerification(uid: string, isVerified: boolean) {
 
 
 // ===== SHOPPING LIST FUNCTIONS =====
-export async function createShoppingList(listData: Omit<ShoppingList, 'id' | 'createdAt'>) {
+export async function createShoppingList(listData: Omit<ShoppingList, 'id' | 'createdAt' | 'commissionRate' | 'budgetPaid' | 'commissionPaid' | 'disputeOpen'>) {
     const listsCol = collection(db, 'lists');
     const docRef = await addDoc(listsCol, {
         ...listData,
+        commissionRate: 10, // Default 10% commission
+        budgetPaid: false,
+        commissionPaid: false,
+        disputeOpen: false,
         createdAt: serverTimestamp()
     });
     return docRef.id;
@@ -44,7 +49,17 @@ export async function updateShoppingList(listId: string, data: Partial<ShoppingL
 
 export async function updateShoppingListStatus(listId: string, status: ShoppingList['status']) {
     const listRef = doc(db, 'lists', listId);
-    await updateDoc(listRef, { status });
+    // If cancelling, and budget has been paid, open a dispute automatically.
+    const listSnap = await getDoc(listRef);
+    const listData = listSnap.data() as ShoppingList;
+
+    const updateData: Partial<ShoppingList> = { status };
+
+    if (status === 'Cancelled' && listData.budgetPaid && !listData.commissionPaid) {
+        updateData.disputeOpen = true;
+    }
+
+    await updateDoc(listRef, updateData);
 }
 
 
@@ -65,7 +80,7 @@ export function getShoppingListsForShopper(
     orderBy('createdAt', 'desc')
   );
 
-  return onSnapshot(
+  const unsubscribe = onSnapshot(
     q,
     (snapshot) => {
       const lists = snapshot.docs.map(
@@ -82,6 +97,7 @@ export function getShoppingListsForShopper(
       onError(err);
     }
   );
+  return unsubscribe;
 }
 
 export function getPendingShoppingLists(
@@ -148,6 +164,58 @@ export async function acceptShoppingList(listId: string, agentId: string, agentN
             status: 'Assigned'
         });
     });
+}
+
+// ===== PAYMENT & DISPUTE FUNCTIONS =====
+
+export async function payShoppingListBudget(listId: string) {
+    const listRef = doc(db, 'lists', listId);
+    await updateDoc(listRef, { budgetPaid: true });
+}
+
+export async function payShoppingListCommission(listId: string) {
+    const listRef = doc(db, 'lists', listId);
+    await updateDoc(listRef, { commissionPaid: true });
+}
+
+export async function raiseDispute(listId: string) {
+    const listRef = doc(db, 'lists', listId);
+    await updateDoc(listRef, { disputeOpen: true });
+}
+
+export async function resolveDispute(listId: string) {
+    const listRef = doc(db, 'lists', listId);
+    await updateDoc(listRef, { disputeOpen: false });
+}
+
+export function getDisputedLists(
+  callback: (lists: ShoppingList[]) => void,
+  onError: (error: Error) => void
+) {
+  const listsCol = collection(db, 'lists');
+  const q = query(
+    listsCol,
+    where('disputeOpen', '==', true),
+    orderBy('createdAt', 'desc')
+  );
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const lists = snapshot.docs.map(
+        (doc) =>
+          ({
+            id: doc.id,
+            ...doc.data(),
+          } as ShoppingList)
+      );
+      callback(lists);
+    },
+    (err) => {
+      console.error('Error in getDisputedLists snapshot:', err);
+      onError(err);
+    }
+  );
 }
 
 

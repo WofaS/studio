@@ -1,5 +1,6 @@
 
 
+
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -134,9 +135,9 @@ export function NewListDialog({
     try {
         if (isEditMode && listToEdit) {
             // Update existing list
-            const updatedListData = {
-                ...listToEdit,
-                ...values,
+            const updatedListData: Partial<ShoppingList> = {
+                listName: values.listName,
+                items: values.items,
                 budget: totalBudget,
             };
             await updateShoppingList(listToEdit.id, updatedListData);
@@ -144,11 +145,12 @@ export function NewListDialog({
                 title: 'List Updated!',
                 description: 'Your changes have been saved.',
             });
-            onSuccess(updatedListData);
+            onSuccess({...listToEdit, ...updatedListData});
         } else {
             // Create new list
             const newListData = {
-                ...values,
+                listName: values.listName,
+                items: values.items,
                 budget: totalBudget,
                 shopperId: user.uid,
                 shopperName: userProfile.displayName || 'Unknown Shopper',
@@ -161,6 +163,10 @@ export function NewListDialog({
                 ...newListData,
                 id: newListId,
                 createdAt: Date.now(),
+                commissionRate: 10,
+                budgetPaid: false,
+                commissionPaid: false,
+                disputeOpen: false,
             };
             
             toast({

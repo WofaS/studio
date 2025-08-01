@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import { useState } from 'react';
@@ -21,7 +22,7 @@ import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from './ui/button';
-import { Loader2, Pencil, Trash2 } from 'lucide-react';
+import { DollarSign, HelpCircle, Loader2, Pencil, ShieldAlert, Trash2 } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -40,7 +41,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { updateShoppingListStatus } from '@/lib/firebase/firestore';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { updateShoppingListStatus, payShoppingListBudget, payShoppingListCommission, raiseDispute } from '@/lib/firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 
 
@@ -81,21 +83,23 @@ function StatusSelector({ list, onStatusUpdate }: { list: ShoppingList, onStatus
             setLoading(false);
         }
     }
-
-    if (list.status === 'Completed' || list.status === 'Cancelled' || list.status === 'Pending') {
+    
+    // Lock status changes if budget isn't paid, or if the job is finalized/in dispute
+    if (!list.budgetPaid || list.status === 'Completed' || list.status === 'Cancelled' || list.disputeOpen) {
         return (
              <Badge
                 className={cn(
                     'text-xs whitespace-nowrap',
+                    list.disputeOpen && 'bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-200',
                     list.status === 'Completed' && 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-200',
                     list.status === 'In Progress' && 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200',
                     list.status === 'Pending' && 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-200',
-                    list.status === 'Cancelled' && 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-200',
+                    list.status === 'Cancelled' && !list.disputeOpen && 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-200',
                     list.status === 'Assigned' && 'bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200',
                     "border-transparent"
                 )}
             >
-                {list.status}
+                {list.disputeOpen ? 'Dispute Open' : list.status}
             </Badge>
         );
     }
@@ -118,6 +122,122 @@ function StatusSelector({ list, onStatusUpdate }: { list: ShoppingList, onStatus
     )
 }
 
+function ShopperActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (list: ShoppingList) => void}) {
+    const [loading, setLoading] = useState<null | 'budget' | 'commission' | 'dispute'>(null);
+    const { toast } = useToast();
+    const commissionAmount = (list.budget * (list.commissionRate / 100)).toFixed(2);
+
+    const handlePayment = async (type: 'budget' | 'commission') => {
+        setLoading(type);
+        try {
+            if (type === 'budget') {
+                await payShoppingListBudget(list.id);
+                onUpdate({...list, budgetPaid: true});
+                toast({ title: 'Budget Paid!', description: `GH₵${list.budget.toFixed(2)} sent to agent.` });
+            } else {
+                await payShoppingListCommission(list.id);
+                onUpdate({...list, commissionPaid: true});
+                toast({ title: 'Commission Paid!', description: `GH₵${commissionAmount} sent to agent.` });
+            }
+        } catch (error: any) {
+            toast({ variant: 'destructive', title: 'Payment Failed', description: error.message });
+        } finally {
+            setLoading(null);
+        }
+    };
+
+    const handleDispute = async () => {
+        setLoading('dispute');
+        try {
+            await raiseDispute(list.id);
+            onUpdate({...list, disputeOpen: true});
+            toast({ title: 'Dispute Raised', description: 'An admin will review this case shortly.' });
+        } catch (error: any) {
+             toast({ variant: 'destructive', title: 'Action Failed', description: error.message });
+        } finally {
+            setLoading(null);
+        }
+    };
+
+
+    if (list.disputeOpen) {
+        return <Badge variant="outline" className="text-orange-600 border-orange-500">Dispute Active</Badge>
+    }
+
+    if (list.status === 'Assigned' && !list.budgetPaid) {
+        return (
+            <TooltipProvider>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Button size="sm" onClick={() => handlePayment('budget')} disabled={loading === 'budget'}>
+                            {loading === 'budget' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                            <DollarSign className="mr-2 h-4 w-4"/>
+                            Pay Budget
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                        <p>Pay agent GH₵{list.budget.toFixed(2)} to start shopping.</p>
+                    </TooltipContent>
+                </Tooltip>
+            </TooltipProvider>
+        )
+    }
+
+    if (list.status === 'Completed' && !list.commissionPaid) {
+         return (
+            <TooltipProvider>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Button size="sm" onClick={() => handlePayment('commission')} disabled={loading === 'commission'}>
+                            {loading === 'commission' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                            <DollarSign className="mr-2 h-4 w-4"/>
+                            Pay {list.commissionRate}% Commission
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                        <p>Pay agent a commission of GH₵{commissionAmount}.</p>
+                    </TooltipContent>
+                </Tooltip>
+            </TooltipProvider>
+        )
+    }
+    
+    if (list.status === 'Cancelled' && list.budgetPaid && !list.commissionPaid) {
+        return (
+            <TooltipProvider>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Button variant="destructive" size="sm" onClick={handleDispute} disabled={loading === 'dispute'}>
+                            {loading === 'dispute' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                            <ShieldAlert className="mr-2 h-4 w-4"/>
+                           Raise Dispute
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                        <p>The agent cancelled after you paid. Raise a dispute for review.</p>
+                    </TooltipContent>
+                </Tooltip>
+            </TooltipProvider>
+        )
+    }
+
+    return (
+        <Badge
+            className={cn(
+                'text-xs whitespace-nowrap',
+                list.status === 'Completed' && list.commissionPaid && 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-200',
+                list.status === 'In Progress' && 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200',
+                list.status === 'Pending' && 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-200',
+                list.status === 'Cancelled' && 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-200',
+                list.status === 'Assigned' && 'bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200',
+                "border-transparent"
+            )}
+        >
+            {list.status === 'Completed' && list.commissionPaid ? 'Paid & Completed' : list.status}
+        </Badge>
+    )
+}
+
 export function ShoppingLists({
   title,
   description,
@@ -131,14 +251,19 @@ export function ShoppingLists({
 
   const [currentLists, setCurrentLists] = useState(lists);
 
+  // Effect to update the local state when the prop changes
+  useState(() => {
+    setCurrentLists(lists);
+  });
+
   const handleTriggerClick = (list: ShoppingList) => {
     if (onSelectList) {
       onSelectList(list);
     }
   }
   
-  const handleStatusUpdate = (listId: string, newStatus: ShoppingList['status']) => {
-    setCurrentLists(prev => prev.map(l => l.id === listId ? { ...l, status: newStatus } : l));
+  const handleListUpdate = (updatedList: ShoppingList) => {
+     setCurrentLists(prev => prev.map(l => l.id === updatedList.id ? updatedList : l));
   };
 
 
@@ -149,17 +274,17 @@ export function ShoppingLists({
         <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent>
-        {lists.length === 0 ? (
+        {currentLists.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
                 <p className="mb-2 text-lg">No lists yet!</p>
                 <p>Create a new shopping list to get started.</p>
             </div>
         ) : (
         <Accordion type="single" collapsible className="w-full" value={activeListId} onValueChange={(id) => {
-            const list = lists.find(l => l.id === id);
+            const list = currentLists.find(l => l.id === id);
             if (list && onSelectList) onSelectList(list);
         }}>
-            {lists.map((list) => (
+            {currentLists.map((list) => (
                 <AccordionItem value={list.id} key={list.id} data-active={list.id === activeListId} className="border-b transition-colors hover:bg-muted/50 data-[active=true]:bg-primary/5 data-[active=true]:border-primary/20">
                     <div className="flex items-center group pr-4" >
                         <AccordionTrigger 
@@ -167,7 +292,7 @@ export function ShoppingLists({
                             onClick={() => handleTriggerClick(list)}
                         >
                             <div className="flex justify-between w-full items-center">
-                                <div className={cn("flex-1 text-left", list.status === 'Cancelled' && 'text-muted-foreground line-through')}>
+                                <div className={cn("flex-1 text-left", list.status === 'Cancelled' && !list.disputeOpen && 'text-muted-foreground line-through')}>
                                     <p className="font-semibold">{list.listName}</p>
                                     <p className="text-sm">{list.items.length} items &bull; Budget: GH₵{list.budget.toFixed(2)}</p>
                                 </div>
@@ -178,21 +303,9 @@ export function ShoppingLists({
                                 {formatDate(list.createdAt)}
                             </span>
                             {isAgentView ? (
-                                <StatusSelector list={list} onStatusUpdate={handleStatusUpdate} />
+                                <StatusSelector list={list} onStatusUpdate={handleListUpdate} />
                             ) : (
-                                <Badge
-                                    className={cn(
-                                        'text-xs whitespace-nowrap',
-                                        list.status === 'Completed' && 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-200',
-                                        list.status === 'In Progress' && 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200',
-                                        list.status === 'Pending' && 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-200',
-                                        list.status === 'Cancelled' && 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-200',
-                                        list.status === 'Assigned' && 'bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200',
-                                        "border-transparent"
-                                    )}
-                                >
-                                    {list.status}
-                                </Badge>
+                                <ShopperActions list={list} onUpdate={handleListUpdate} />
                             )}
                         
                         {list.status === 'Pending' && !isAgentView && (
@@ -231,6 +344,14 @@ export function ShoppingLists({
                                 {isAgentView ? list.shopperName : list.agentName || 'Unassigned'}
                             </span>
                            </p>
+                            {isAgentView && (
+                                <div className="text-sm text-muted-foreground">
+                                    Payment: 
+                                    <Badge variant={list.budgetPaid ? "default" : "outline"} className={cn(list.budgetPaid ? "bg-green-100 text-green-800" : "bg-yellow-100 text-yellow-800", "ml-2 border-transparent")}>
+                                        {list.budgetPaid ? 'Budget Received' : 'Awaiting Budget'}
+                                    </Badge>
+                                </div>
+                            )}
                         </div>
                          <Table>
                             <TableHeader>

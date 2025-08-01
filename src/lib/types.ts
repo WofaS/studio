@@ -21,6 +21,10 @@ export type ShoppingList = {
   budget: number;
   status: 'Pending' | 'Assigned' | 'In Progress' | 'Completed' | 'Cancelled';
   createdAt: Timestamp | number;
+  commissionRate: number; // e.g., 10 for 10%
+  budgetPaid: boolean;
+  commissionPaid: boolean;
+  disputeOpen: boolean;
 };
 
 // This can be used for the agent and admin transaction views later

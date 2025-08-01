@@ -1,5 +1,6 @@
 
 
+
 'use client';
 import { Button } from '@/components/ui/button';
 import {
@@ -100,7 +101,7 @@ export default function ShopperDashboard() {
     );
 
     return () => unsubscribe();
-  }, [user?.uid]);
+  }, [user?.uid, loading]);
 
 
   const handleDialogSuccess = () => {
@@ -177,7 +178,7 @@ export default function ShopperDashboard() {
     return (
         <ShoppingLists
             title="My Shopping Lists"
-            description="Click on an assigned list to view the chat."
+            description="Click on an assigned list to view the chat, or take action on a list."
             lists={shoppingLists}
             onEdit={handleEdit}
             onDelete={handleDelete}

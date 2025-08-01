@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import * as React from 'react';
@@ -40,6 +41,7 @@ import {
   Sun,
   Repeat,
   User as UserIcon,
+  ShieldAlert,
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useAuth } from '@/hooks/use-auth';
@@ -70,6 +72,7 @@ const navItems: Record<UserProfile['role'], NavItem[]> = {
     { href: '/admin/recommend', icon: Bot, label: 'AI Recommend', tooltip: 'AI Agent Recommendations' },
     { href: '/admin/users', icon: Users, label: 'Manage Users', tooltip: 'Users' },
     { href: '/admin/support', icon: Ticket, label: 'All Tickets', tooltip: 'Support' },
+    { href: '/admin/disputes', icon: ShieldAlert, label: 'Disputes', tooltip: 'Disputes' },
   ],
 };
 
