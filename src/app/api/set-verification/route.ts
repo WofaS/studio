@@ -1,4 +1,3 @@
-
 // src/app/api/set-verification/route.ts
 import { config } from 'dotenv';
 config();
