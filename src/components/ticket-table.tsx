@@ -27,7 +27,7 @@ type TicketWithUserData = SupportTicket & {
 type TicketAccordionProps = {
   tickets: TicketWithUserData[];
   onStatusChange?: (ticketId: string, newStatus: SupportTicket['status']) => void;
-  onReply?: (ticketId: string, replyText: string, files: FileList | null) => void;
+  onReply?: (ticketId: string, replyText: string, files: FileList | null) => Promise<void>;
 };
 
 function formatDate(timestamp: any) {
@@ -101,10 +101,15 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
   const handleSendReply = async () => {
     if (!reply.trim() || !onReply) return;
     setReplyLoading(true);
-    await onReply(ticket.id, reply, attachments);
-    setReply('');
-    setAttachments(null);
-    setReplyLoading(false);
+    try {
+        await onReply(ticket.id, reply, attachments);
+        setReply('');
+        setAttachments(null);
+    } catch (error) {
+        // Error toast is handled in the parent component
+    } finally {
+        setReplyLoading(false);
+    }
   };
 
   const handleStatusChange = async (newStatus: SupportTicket['status']) => {

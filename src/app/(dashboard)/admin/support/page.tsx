@@ -84,13 +84,13 @@ export default function ManageTicketsPage() {
             return () => unsubscribe();
         });
 
-    }, []); // Run only on mount
+    }, [toast]); // Run only on mount
 
 
   const handleReply = async (ticketId: string, replyText: string, files: FileList | null) => {
     if (!user) {
       toast({ variant: 'destructive', title: 'Not authenticated' });
-      return;
+      return Promise.reject(new Error('User not authenticated'));
     }
     try {
       await addTicketResponse(ticketId, {
@@ -106,6 +106,8 @@ export default function ManageTicketsPage() {
         title: 'Error',
         description: 'Could not send the reply.',
       });
+      // Re-throw the error to ensure the calling component knows about it
+      throw error;
     }
   };
 
