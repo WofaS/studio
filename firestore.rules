@@ -1,50 +1,56 @@
+
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Helper function to check if the user has the 'Admin' role claim
+
+    // Helper function to check if a user is an Admin
     function isAdmin() {
-      return request.auth.token.role == 'Admin';
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
     }
 
-    // Admins have full read/write access to all documents
-    match /{document=**} {
-      allow read, write: if request.auth != null && isAdmin();
+    // Rules for the 'users' collection
+    match /users/{userId} {
+      // Allow read access for any authenticated user
+      allow read: if request.auth != null;
+
+      // Allow a user to create their own profile document
+      allow create: if request.auth.uid == userId;
+
+      // Allow a user to update their own profile, but not change their role or verified status.
+      // Admins can update any profile.
+      allow update: if (request.auth.uid == userId && !('role' in request.resource.data) && !('verified' in request.resource.data)) || isAdmin();
+    }
+
+    // Rules for the 'lists' collection
+    match /lists/{listId} {
+      // Allow read/write for the shopper who owns the list, the assigned agent, or an admin.
+      allow read, write: if request.auth.uid == resource.data.shopperId 
+                          || request.auth.uid == resource.data.agentId 
+                          || isAdmin();
+      
+      // Allow creation if the shopperId in the new document matches the user's UID.
+      allow create: if request.auth.uid == request.resource.data.shopperId;
     }
     
-    // User-specific rules
-    match /users/{userId} {
-      // Users can read and update their own profile.
-      // Admins can read any profile (covered by the rule above).
-      allow read, update: if request.auth != null && request.auth.uid == userId;
-      // All authenticated users can create their own user document during signup.
-      allow create: if request.auth != null;
-    }
-
-    match /lists/{listId} {
-      // Shoppers can create, read, update, and delete their own shopping lists.
-      // The assigned agent can also read the list.
-      function isOwner() {
-        return request.auth.uid == resource.data.shopperId;
-      }
-      function isAssignedAgent() {
-        return request.auth.uid == resource.data.agentId;
-      }
-      allow read, write: if request.auth != null && (isOwner() || isAssignedAgent());
-    }
-
+    // Rules for the 'tickets' collection
     match /tickets/{ticketId} {
-      // Users can create and read their own tickets.
-      // Admins can read all tickets (covered by the global admin rule).
-      allow create, read: if request.auth != null && request.auth.uid == resource.data.userId;
+        // Allow read/write for the user who created the ticket or an admin.
+        allow read, write: if request.auth.uid == resource.data.userId || isAdmin();
+        
+        // Allow creation if the userId matches the user's UID.
+        allow create: if request.auth.uid == request.resource.data.userId;
     }
 
-    match /chats/{listId}/messages/{messageId} {
-        // Only the shopper or the assigned agent can read/write chat messages.
-        function isParticipant(listDoc) {
-            return request.auth.uid == listDoc.data.shopperId || request.auth.uid == listDoc.data.agentId;
+    // Rules for chat messages nested within a chat
+    match /chats/{chatId}/messages/{messageId} {
+        // To read/write messages, the user must be part of the corresponding shopping list (either shopper or agent) or be an admin.
+        function isParticipant() {
+            let list = get(/databases/$(database)/documents/lists/$(chatId)).data;
+            return request.auth.uid == list.shopperId || request.auth.uid == list.agentId;
         }
-        allow read, write: if request.auth != null && isParticipant(get(/databases/$(database)/documents/lists/$(listId)));
+
+        allow read, write: if isParticipant() || isAdmin();
     }
   }
 }
