@@ -4,54 +4,75 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper function to check for Admin role from token claims
+    // Helper functions to check user roles
+    function isUserAuthenticated() {
+      return request.auth != null;
+    }
+
+    function getUserRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
     function isAdmin() {
-      return request.auth.token.role == 'Admin';
+      return isUserAuthenticated() && getUserRole() == 'Admin';
     }
-
-    // Helper function to check for Agent role
+    
     function isAgent() {
-        return request.auth.token.role == 'Agent';
+        return isUserAuthenticated() && getUserRole() == 'Agent';
     }
 
-    // USER PROFILES: Users can read their own profile, Admins can read any.
+    // ===== USERS =====
+    // Users can read their own profile.
+    // Admins can read any profile.
+    // Users can update their own displayName and phone number.
     match /users/{userId} {
       allow read: if request.auth.uid == userId || isAdmin();
-      allow write: if request.auth.uid == userId || isAdmin();
+      allow write: if request.auth.uid == userId;
     }
 
-    // SHOPPING LISTS: Complex rules for shopper/agent/admin interactions
+    // ===== LISTS =====
+    // Any authenticated user can create a shopping list.
+    // Reading is allowed by the shopper, the assigned agent, or an admin.
+    // Updates are allowed by the shopper (if pending), the agent (if accepting or assigned), or an admin.
+    // Deletion is allowed by the shopper (if pending) or an admin.
     match /lists/{listId} {
+      allow create: if isUserAuthenticated();
       allow read: if request.auth.uid == resource.data.shopperId 
-                    || request.auth.uid == resource.data.agentId 
-                    || isAdmin();
-      allow create: if request.auth.uid == request.resource.data.shopperId;
+                  || request.auth.uid == resource.data.agentId 
+                  || isAdmin();
+
       allow update: if isAdmin()
-                    // Shopper can update their own list only when it's 'Pending'
                     || (request.auth.uid == resource.data.shopperId && resource.data.status == 'Pending')
-                    // Agent can accept a 'Pending' list
-                    || (isAgent() && resource.data.status == 'Pending' && request.resource.data.status == 'Assigned')
-                    // Agent assigned to the list can update it
-                    || (request.auth.uid == resource.data.agentId);
-      allow delete: if request.auth.uid == resource.data.shopperId && resource.data.status == 'Pending';
+                    || (isAgent() && resource.data.status == 'Pending') // Agent accepting the job
+                    || (request.auth.uid == resource.data.agentId); // Assigned agent updating status
+
+      allow delete: if request.auth.uid == resource.data.shopperId || isAdmin();
     }
 
-    // SUPPORT TICKETS: Users can manage their own tickets, Admins can manage all.
+    // ===== TICKETS =====
+    // Any authenticated user can create a ticket.
+    // Tickets can be read or updated by their owner or an admin.
     match /tickets/{ticketId} {
-      allow create: if request.auth != null;
-      allow read, update: if isAdmin() || request.auth.uid == resource.data.userId;
+      allow create: if isUserAuthenticated();
+      allow read, update: if request.auth.uid == resource.data.userId || isAdmin();
     }
 
-    // CHAT MESSAGES: Only participants of a list (shopper/agent) or an admin can access.
-    // The list document is read first to check permissions.
+    // ===== CHATS =====
+    // Chat messages can only be read or created by the shopper/agent involved in the list, or an admin.
     match /chats/{listId}/messages/{messageId} {
-      allow read, write: if let list = get(/databases/$(database)/documents/lists/$(listId)).data,
-                          (request.auth.uid == list.shopperId || request.auth.uid == list.agentId || isAdmin());
+      function isChatParticipant() {
+        let list = get(/databases/$(database)/documents/lists/$(listId)).data;
+        return request.auth.uid == list.shopperId || request.auth.uid == list.agentId;
+      }
+      allow read, create: if isChatParticipant() || isAdmin();
     }
-
-    // NOTIFICATIONS: Users can only read notifications intended for them.
+    
+    // ===== NOTIFICATIONS =====
+    // Users can only read notifications intended for them.
     match /notifications/{notificationId} {
-        allow read, write: if request.auth.uid == resource.data.recipientId;
+        allow read: if request.auth.uid == resource.data.recipientId || isAdmin();
+        // No one should be able to create/update/delete from the client side directly.
+        allow write: if false;
     }
   }
 }

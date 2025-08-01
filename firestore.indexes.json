@@ -3,7 +3,7 @@
   "indexes": [
     {
       "collectionGroup": "tickets",
-      "queryScope": "COLLECTION_GROUP",
+      "queryScope": "COLLECTION",
       "fields": [
         {
           "fieldPath": "userId",
@@ -17,7 +17,7 @@
     },
     {
       "collectionGroup": "lists",
-      "queryScope": "COLLECTION_GROUP",
+      "queryScope": "COLLECTION",
       "fields": [
         {
           "fieldPath": "shopperId",
@@ -31,7 +31,7 @@
     },
     {
       "collectionGroup": "lists",
-      "queryScope": "COLLECTION_GROUP",
+      "queryScope": "COLLECTION",
       "fields": [
         {
           "fieldPath": "agentId",
@@ -45,7 +45,7 @@
     },
     {
       "collectionGroup": "lists",
-      "queryScope": "COLLECTION_GROUP",
+      "queryScope": "COLLECTION",
       "fields": [
         {
           "fieldPath": "status",
@@ -59,7 +59,7 @@
     },
     {
       "collectionGroup": "notifications",
-      "queryScope": "COLLECTION_GROUP",
+      "queryScope": "COLLECTION",
       "fields": [
         {
           "fieldPath": "recipientId",
@@ -73,7 +73,7 @@
     },
     {
       "collectionGroup": "lists",
-      "queryScope": "COLLECTION_GROUP",
+      "queryScope": "COLLECTION",
       "fields": [
         {
           "fieldPath": "disputeOpen",
@@ -87,7 +87,7 @@
     },
     {
       "collectionGroup": "tickets",
-      "queryScope": "COLLECTION_GROUP",
+      "queryScope": "COLLECTION",
       "fields": [
         {
           "fieldPath": "status",
