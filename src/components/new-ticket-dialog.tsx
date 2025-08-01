@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import { useState } from 'react';
@@ -24,18 +25,29 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/use-auth';
 import { createSupportTicket } from '@/lib/firebase/firestore';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Check, ChevronsUpDown } from 'lucide-react';
 import type { SupportTicket } from '@/lib/types';
+import { cn } from '@/lib/utils';
 
 const ticketSchema = z.object({
   subject: z.string().min(5, 'Subject must be at least 5 characters.'),
   message: z.string().min(20, 'Message must be at least 20 characters.'),
 });
+
+const suggestedSubjects = [
+    { value: "issue with a shopping list", label: "Issue with a shopping list" },
+    { value: "problem with an agent", label: "Problem with an Agent" },
+    { value: "payment inquiry", label: "Payment Inquiry" },
+    { value: "account access issue", label: "Account Access Issue" },
+    { value: "bug report", label: "Bug Report" },
+    { value: "general feedback", label: "General Feedback" },
+]
 
 type NewTicketDialogProps = {
   children?: React.ReactNode;
@@ -121,17 +133,72 @@ export function NewTicketDialog({
             <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
                 <FormField
-                    control={form.control}
-                    name="subject"
-                    render={({ field }) => (
-                    <FormItem>
-                        <FormLabel>Subject</FormLabel>
-                        <FormControl>
-                        <Input placeholder="e.g., Issue with my last order" {...field} />
-                        </FormControl>
-                        <FormMessage />
+                  control={form.control}
+                  name="subject"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-col">
+                      <FormLabel>Subject</FormLabel>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <FormControl>
+                            <Button
+                              variant="outline"
+                              role="combobox"
+                              className={cn(
+                                "w-full justify-between",
+                                !field.value && "text-muted-foreground"
+                              )}
+                            >
+                              {field.value
+                                ? suggestedSubjects.find(
+                                    (s) => s.value === field.value
+                                  )?.label ?? field.value
+                                : "Select or type a subject"}
+                              <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                            </Button>
+                          </FormControl>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+                          <Command>
+                            <CommandInput 
+                              placeholder="Search subjects or type a custom one..."
+                              onValueChange={(searchValue) => {
+                                // Allow custom values
+                                if (!suggestedSubjects.some(s => s.label.toLowerCase().includes(searchValue.toLowerCase()))) {
+                                    field.onChange(searchValue);
+                                }
+                              }}
+                            />
+                            <CommandList>
+                                <CommandEmpty>No subject found.</CommandEmpty>
+                                <CommandGroup>
+                                {suggestedSubjects.map((s) => (
+                                    <CommandItem
+                                    value={s.label}
+                                    key={s.value}
+                                    onSelect={() => {
+                                        form.setValue("subject", s.value)
+                                    }}
+                                    >
+                                    <Check
+                                        className={cn(
+                                        "mr-2 h-4 w-4",
+                                        s.value === field.value
+                                            ? "opacity-100"
+                                            : "opacity-0"
+                                        )}
+                                    />
+                                    {s.label}
+                                    </CommandItem>
+                                ))}
+                                </CommandGroup>
+                            </CommandList>
+                          </Command>
+                        </PopoverContent>
+                      </Popover>
+                      <FormMessage />
                     </FormItem>
-                    )}
+                  )}
                 />
 
                 <FormField

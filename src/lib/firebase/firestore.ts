@@ -1,4 +1,5 @@
-import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp } from "firebase/firestore";
+
+import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp, arrayUnion } from "firebase/firestore";
 import { app } from "./config";
 import type { ShoppingList, SupportTicket, ChatMessage, UserProfile } from "@/lib/types";
 
@@ -123,6 +124,16 @@ export async function getAllTickets(): Promise<SupportTicket[]> {
 export async function updateTicketStatus(ticketId: string, status: SupportTicket['status']) {
     const ticketRef = doc(db, 'tickets', ticketId);
     await updateDoc(ticketRef, { status });
+}
+
+export async function addTicketResponse(ticketId: string, responseData: { senderId: string; senderName: string; message: string; }) {
+    const ticketRef = doc(db, 'tickets', ticketId);
+    await updateDoc(ticketRef, {
+        responses: arrayUnion({
+            ...responseData,
+            createdAt: serverTimestamp()
+        })
+    });
 }
 
 

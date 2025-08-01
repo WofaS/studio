@@ -53,6 +53,13 @@ export type Ticket = {
     lastUpdate: string;
 }
 
+export type TicketResponse = {
+    senderId: string;
+    senderName: string;
+    message: string;
+    createdAt: Timestamp;
+}
+
 export type SupportTicket = {
   id: string;
   userId: string;
@@ -60,6 +67,7 @@ export type SupportTicket = {
   message: string;
   status: 'Open' | 'In Progress' | 'Closed';
   createdAt: Timestamp | number;
+  responses?: TicketResponse[];
 }
 
 
