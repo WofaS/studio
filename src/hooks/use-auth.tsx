@@ -67,7 +67,7 @@ const createUserProfileDocument = async (user: User, additionalData: Partial<Use
 const fetchUserProfile = async (user: User): Promise<UserProfile | null> => {
     try {
         // Force refresh the token to get the latest custom claims.
-        await user.getIdTokenResult(true);
+        await user.getIdToken(true);
         
         const userRef = doc(db, 'users', user.uid);
         const snapshot = await getDoc(userRef);
@@ -126,7 +126,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 // Force a token refresh BEFORE setting the profile state.
                 // This ensures that any changes to custom claims (like role) on the backend
                 // are immediately reflected in the user's ID token on the client.
-                await user.getIdTokenResult(true);
+                await user.getIdToken(true);
 
                 const dbProfile = snapshot.data() as UserProfile;
                 setUserProfile(dbProfile);
@@ -152,7 +152,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const login = async (email: string, pass: string): Promise<UserProfile | null> => {
     const userCredential = await signInWithEmailAndPassword(auth, email, pass);
-    await userCredential.user.getIdTokenResult(true);
+    await userCredential.user.getIdToken(true);
     const profile = await fetchUserProfile(userCredential.user);
     setUser(userCredential.user);
     setUserProfile(profile);
@@ -201,6 +201,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const provider = new GoogleAuthProvider();
     const userCredential = await signInWithPopup(auth, provider);
     const { user } = userCredential;
+    await user.getIdToken(true); // Force token refresh
     const userRef = doc(db, 'users', user.uid);
     const snapshot = await getDoc(userRef);
 

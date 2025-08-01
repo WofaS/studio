@@ -87,7 +87,7 @@ export function UserManagementTable({ users: initialUsers }: UserManagementTable
       // IMPORTANT: Force a token refresh for the currently logged-in admin
       // to ensure their claims are up-to-date for subsequent actions.
       if (user) {
-          await user.getIdTokenResult(true);
+          await user.getIdToken(true);
       }
 
       toast({
@@ -214,4 +214,3 @@ export function UserManagementTable({ users: initialUsers }: UserManagementTable
     </Table>
   );
 }
-
