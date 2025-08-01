@@ -13,38 +13,85 @@ import { ChatInterface } from '@/components/chat-interface';
 import { PlusCircle } from 'lucide-react';
 import type { ShoppingList } from '@/lib/types';
 import { useAuth } from '@/hooks/use-auth';
-import { NewListDialog } from './new-request-dialog';
+import { NewListDialog } from '@/app/(dashboard)/shopper/new-request-dialog';
 import { useState, useEffect } from 'react';
-import { getShoppingListsForShopper } from '@/lib/firebase/firestore';
+import { deleteShoppingList, getShoppingListsForShopper } from '@/lib/firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useToast } from '@/hooks/use-toast';
 
 export default function ShopperDashboard() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const shopperName = user?.displayName || 'Shopper';
-  const [isNewListOpen, setIsNewListOpen] = useState(false);
+  
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [listToEdit, setListToEdit] = useState<ShoppingList | null>(null);
   const [shoppingLists, setShoppingLists] = useState<ShoppingList[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (user) {
+      setLoading(true);
       getShoppingListsForShopper(user.uid)
         .then(lists => {
           setShoppingLists(lists);
-          setLoading(false);
         })
         .catch(err => {
             console.error("Error fetching shopping lists:", err);
+            toast({
+                variant: 'destructive',
+                title: 'Error',
+                description: 'Could not fetch your shopping lists.'
+            })
+        })
+        .finally(() => {
             setLoading(false);
         });
     } else {
         setLoading(false);
     }
-  }, [user]);
+  }, [user, toast]);
 
 
-  const handleListCreated = (newList: ShoppingList) => {
-    setShoppingLists(prevLists => [newList, ...prevLists]);
+  const handleDialogSuccess = (list: ShoppingList) => {
+    const listExists = shoppingLists.some(l => l.id === list.id);
+    if (listExists) {
+      // It's an update
+      setShoppingLists(prevLists => prevLists.map(l => l.id === list.id ? list : l));
+    } else {
+      // It's a new list
+      setShoppingLists(prevLists => [list, ...prevLists]);
+    }
   };
+
+  const handleCreateNew = () => {
+    setListToEdit(null);
+    setIsDialogOpen(true);
+  };
+  
+  const handleEdit = (list: ShoppingList) => {
+    setListToEdit(list);
+    setIsDialogOpen(true);
+  };
+
+  const handleDelete = async (listId: string) => {
+    try {
+      await deleteShoppingList(listId);
+      setShoppingLists(prevLists => prevLists.filter(l => l.id !== listId));
+      toast({
+        title: 'List Deleted',
+        description: 'Your shopping list has been successfully deleted.',
+      });
+    } catch (error) {
+      console.error("Error deleting list:", error);
+      toast({
+        variant: 'destructive',
+        title: 'Error',
+        description: 'Could not delete the shopping list. Please try again.',
+      });
+    }
+  };
+
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -57,18 +104,20 @@ export default function ShopperDashboard() {
                 Ready to create a new shopping list?
               </CardDescription>
             </div>
-            <NewListDialog
-              open={isNewListOpen}
-              onOpenChange={setIsNewListOpen}
-              onSuccess={handleListCreated}
-            >
-              <Button onClick={() => setIsNewListOpen(true)} className="transform hover:scale-105 transition-transform">
+            <Button onClick={handleCreateNew} className="transform hover:scale-105 transition-transform">
                 <PlusCircle className="mr-2" />
                 New List
-              </Button>
-            </NewListDialog>
+            </Button>
           </CardHeader>
         </Card>
+        
+        <NewListDialog
+          open={isDialogOpen}
+          onOpenChange={setIsDialogOpen}
+          onSuccess={handleDialogSuccess}
+          listToEdit={listToEdit}
+        />
+        
         {loading ? (
             <Card>
                 <CardHeader>
@@ -86,6 +135,8 @@ export default function ShopperDashboard() {
             title="My Shopping Lists"
             description="Here's a list of your recent shopping lists."
             lists={shoppingLists}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
             />
         )}
       </div>
