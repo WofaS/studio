@@ -3,6 +3,7 @@
 
 
 
+
 import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp } from "firebase/firestore";
 import { app } from "./config";
 import type { ShoppingList, SupportTicket, ChatMessage, UserProfile } from "@/lib/types";
@@ -52,9 +53,7 @@ export function getShoppingListsForShopper(
     onError: (error: Error) => void
 ) {
     const listsCol = collection(db, 'lists');
-    // The orderBy clause has been removed to avoid needing a composite index.
-    // Sorting will be handled on the client-side.
-    const q = query(listsCol, where("shopperId", "==", shopperId));
+    const q = query(listsCol, where("shopperId", "==", shopperId), orderBy("createdAt", "desc"));
 
     return onSnapshot(q, (snapshot) => {
         const lists = snapshot.docs.map(doc => ({
