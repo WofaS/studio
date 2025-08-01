@@ -33,6 +33,8 @@ import { Loader2, PlusCircle, Trash2 } from 'lucide-react';
 import type { ShoppingList, ShoppingListItem } from '@/lib/types';
 import { Separator } from '@/components/ui/separator';
 
+const generateUniqueId = () => `id_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+
 const listItemSchema = z.object({
   id: z.string(),
   name: z.string().min(2, 'Item name must be at least 2 characters.'),
@@ -67,7 +69,7 @@ export function NewListDialog({
     defaultValues: {
       listName: '',
       budget: 0,
-      items: [{ id: crypto.randomUUID(), name: '', description: '' }],
+      items: [{ id: generateUniqueId(), name: '', description: '' }],
     },
   });
 
@@ -113,7 +115,7 @@ export function NewListDialog({
       form.reset({
         listName: '',
         budget: 0,
-        items: [{ id: crypto.randomUUID(), name: '', description: '' }],
+        items: [{ id: generateUniqueId(), name: '', description: '' }],
       });
       onOpenChange(false);
     } catch (error) {
@@ -220,7 +222,7 @@ export function NewListDialog({
                 type="button"
                 variant="outline"
                 className="w-full"
-                onClick={() => append({ id: crypto.randomUUID(), name: '', description: '' })}>
+                onClick={() => append({ id: generateUniqueId(), name: '', description: '' })}>
                 <PlusCircle className="mr-2 h-4 w-4" />
                 Add Another Item
             </Button>
