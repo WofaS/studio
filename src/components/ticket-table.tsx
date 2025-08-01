@@ -117,17 +117,22 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
   const handleStatusChange = async (newStatus: SupportTicket['status']) => {
     if (!onStatusChange) return;
     setStatusLoading(true);
-    await onStatusChange(ticket.id, newStatus);
-    setStatusLoading(false);
+    try {
+        await onStatusChange(ticket.id, newStatus);
+    } catch (error) {
+        // Error handled by caller
+    } finally {
+        setStatusLoading(false);
+    }
   }
 
   const allMessages = [
     { 
-        senderName: isAdmin ? ticket.userName : 'You', 
+        senderName: isAdmin && ticket.userName ? ticket.userName : (isTicketOwner ? 'You' : ticket.userName), 
         message: ticket.message, 
         createdAt: ticket.createdAt,
         mediaUrls: ticket.mediaUrls || [],
-        senderRole: 'User' as const,
+        senderRole: ticket.userRole || 'Shopper',
         senderId: ticket.userId
     },
     ...(ticket.responses || []).map(r => ({
@@ -156,10 +161,10 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
                             )}
                             <div className={cn("flex-1 rounded-md p-3", res.senderId === user?.uid ? 'bg-primary text-primary-foreground' : (res.senderRole === 'Admin' ? 'bg-secondary' : 'bg-background') )}>
                                 <div className="flex items-center justify-between">
-                                    <p className="font-semibold text-sm flex items-center gap-2">
+                                    <div className="font-semibold text-sm flex items-center gap-2">
                                         {res.senderName}
                                         {res.senderRole === 'Admin' && <Badge variant="outline" className="text-xs bg-background"><UserCheck className="w-3 h-3 mr-1" /> Admin</Badge>}
-                                    </p>
+                                    </div>
                                     <p className="text-xs text-muted-foreground">{formatDateTime(res.createdAt)}</p>
                                 </div>
                                 <p className="text-sm mt-1 whitespace-pre-wrap">{res.message}</p>
