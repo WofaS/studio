@@ -1,87 +1,69 @@
+
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
     function isOwner(userId) {
       return request.auth.uid == userId;
     }
-    
+
     function isAdmin() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
+      return request.auth.token.role == 'Admin';
     }
-    
+
     function isVerifiedAgent() {
-        return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Agent' &&
-               get(/databases/$(database)/documents/users/$(request.auth.uid)).data.verified == true;
+        return request.auth.token.role == 'Agent' && request.auth.token.verified == true;
     }
     
-    // User Profiles
     match /users/{userId} {
-      // Anyone can create their own user profile document upon signup
-      allow create: if isSignedIn();
-      // Users can only read or update their own profile. Admins can read any profile.
-      allow read, update: if isOwner(userId) || isAdmin();
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId);
+      allow update: if isOwner(userId);
     }
     
-    // Shopping Lists
     match /lists/{listId} {
-      // Shoppers can create lists for themselves
-      allow create: if isSignedIn() && request.resource.data.shopperId == request.auth.uid;
-      
-      // Admins can read any list.
-      // Shoppers can read their own lists.
-      // Verified agents can read lists assigned to them.
-      allow read: if isAdmin() || 
-                    (isSignedIn() && resource.data.shopperId == request.auth.uid) ||
-                    (isVerifiedAgent() && resource.data.agentId == request.auth.uid);
-
-      // Shoppers can only update their list if it's pending (editing), or to make payments/raise disputes.
-      // Verified agents can update a list assigned to them (e.g. changing status).
-      // Admins can update any list (e.g. resolving disputes).
-      allow update: if (isSignedIn() && resource.data.shopperId == request.auth.uid && (resource.data.status == 'Pending' || request.resource.data.budgetPaid != resource.data.budgetPaid || request.resource.data.commissionPaid != resource.data.commissionPaid || request.resource.data.disputeOpen != resource.data.disputeOpen)) ||
-                    (isVerifiedAgent() && resource.data.agentId == request.auth.uid) ||
-                    isAdmin();
-      
-      // Shoppers can only delete their own lists, and only if they are still pending.
-      allow delete: if isSignedIn() && resource.data.shopperId == request.auth.uid && resource.data.status == 'Pending';
-      
-      // This rule is critical for agents to find new jobs and for admins to find disputes.
-      allow list: if isVerifiedAgent() || isAdmin();
-    }
-    
-    // Chat Messages
-    match /chats/{listId}/messages/{messageId} {
-      // Only the shopper or the assigned agent can read/write messages
-      allow read, write: if isSignedIn() && 
-                           (get(/databases/$(database)/documents/lists/$(listId)).data.shopperId == request.auth.uid || 
-                            get(/databases/$(database)/documents/lists/$(listId)).data.agentId == request.auth.uid);
-    }
-    
-    // Support Tickets
-    match /tickets/{ticketId} {
-        // Any signed in user can create a ticket for themselves
-        allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-
-        // Only the user who created the ticket, or an admin, can read or update it (add responses/change status)
-        allow read, update: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+        allow read: if isOwner(resource.data.shopperId) || request.auth.uid == resource.data.agentId || isAdmin();
         
-        // Admins need to be able to list all tickets
-        allow list: if isAdmin();
+        // Shopper can create a list for themselves
+        allow create: if isOwner(request.resource.data.shopperId);
+
+        // Shopper can update if they own it AND it's pending OR they are performing a valid action (paying, disputing)
+        // Agent can update if they are assigned AND performing a valid status change
+        // Admin can update anything
+        allow update: if request.auth != null && (
+                        (isOwner(resource.data.shopperId) && (
+                            resource.data.status == 'Pending' ||
+                            request.resource.data.keys().hasAll(['budgetPaid']) ||
+                            request.resource.data.keys().hasAll(['commissionPaid']) ||
+                            request.resource.data.keys().hasAll(['disputeOpen'])
+                         )) ||
+                        (request.auth.uid == resource.data.agentId && request.resource.data.keys().hasAll(['status'])) ||
+                        isAdmin()
+                    );
+        
+        // Shopper can only delete if the list is in 'Pending' status
+        allow delete: if isOwner(resource.data.shopperId) && resource.data.status == 'Pending';
     }
 
-    // Notifications
+    match /chats/{listId}/{messageId} {
+        // Only the shopper or the assigned agent can read/write to the chat.
+        allow read, write: if request.auth != null && (isOwner(get(/databases/$(database)/documents/lists/$(listId)).data.shopperId) || request.auth.uid == get(/databases/$(database)/documents/lists/$(listId)).data.agentId);
+    }
+
+    match /tickets/{ticketId} {
+      allow read: if request.auth != null && (isOwner(resource.data.userId) || isAdmin());
+      allow create: if request.auth != null && isOwner(request.resource.data.userId);
+      // Allow update if user is Admin OR if they are the owner of the ticket
+      allow update: if request.auth != null && (isAdmin() || isOwner(resource.data.userId));
+      allow delete: if false;
+    }
+
     match /notifications/{notificationId} {
-      // Any authenticated user can create a notification (e.g., creating a ticket notifies admin)
-      allow create: if isSignedIn();
-
-      // Users can only read/update (e.g., mark as read) their own notifications
-      allow read, update: if isSignedIn() && resource.data.recipientId == request.auth.uid;
+        allow read, update: if request.auth != null && isOwner(resource.data.recipientId);
+        allow create: if request.auth != null;
+        allow delete: if false;
     }
+
   }
 }
