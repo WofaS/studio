@@ -73,7 +73,7 @@ export default function ShopperDashboard() {
         setLoading(false);
     }
   // We remove activeList from dependencies to avoid re-running this on every selection,
-  // letting the onSelectList handler manage changes.
+  // letting the onSelectList handler manage changes. This fixes the infinite loop.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, toast]);
 
