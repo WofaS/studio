@@ -8,8 +8,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { ShoppingLists } from '@/components/shopping-lists';
-import { ChatInterface } from '@/components/chat-interface';
-import { Briefcase, Repeat, CheckCircle, Clock, ShieldCheck, ShieldAlert, Loader2 } from 'lucide-react';
+import { Briefcase, Repeat, CheckCircle, Clock, ShieldCheck, ShieldAlert, MessageSquare } from 'lucide-react';
 import type { ShoppingList } from '@/lib/types';
 import { useAuth } from '@/hooks/use-auth';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -17,6 +16,8 @@ import { useState, useEffect } from 'react';
 import { getShoppingListsForAgent, getPendingShoppingLists } from '@/lib/firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
+import Link from 'next/link';
 
 function VerificationStatus() {
   const { userProfile } = useAuth();
@@ -94,60 +95,50 @@ export default function AgentDashboard() {
   const [availableJobsCount, setAvailableJobsCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeList, setActiveList] = useState<ShoppingList | null>(null);
   
-
   useEffect(() => {
     if (!user) {
-        setLoading(false);
-        return;
+      setLoading(false);
+      return;
     }
 
     setLoading(true);
-    let unsubscribeAgentLists: () => void;
-    
-    unsubscribeAgentLists = getShoppingListsForAgent(
+
+    const unsubscribeAgentLists = getShoppingListsForAgent(
       user.uid,
       (lists) => {
         setAgentLists(lists);
         setError(null);
-
-         setActiveList(prevActiveList => {
-            const currentActiveListStillExists = lists.some(l => l.id === prevActiveList?.id);
-            if (currentActiveListStillExists) {
-                // Return the updated version of the list if it's still there
-                return lists.find(l => l.id === prevActiveList!.id) || null;
-            }
-            // If the active list is gone, try to find a new one that's suitable for chat
-            return lists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled' && l.status !== 'Completed') || null;
-        });
-
-        if(loading){ setLoading(false) };
+        if (loading) setLoading(false);
       },
       (error) => {
         console.error("Error fetching agent lists:", error);
         setError("Could not fetch your assigned jobs.");
-        toast({ variant: 'destructive', title: 'Error fetching your jobs' });
+        toast({ variant: 'destructive', title: 'Error fetching your jobs', description: error.message });
         setLoading(false);
       }
     );
-    
-    let unsubscribeAvailableJobs: () => void;
-    if (userProfile?.verified) {
-        unsubscribeAvailableJobs = getPendingShoppingLists(
-            (lists) => {
-                setAvailableJobsCount(lists.length);
-            },
-            (error) => {
-                console.error("Error fetching available jobs count:", error);
-                // Optionally handle this specific error
-            }
-        );
-    }
 
+    let unsubscribeAvailableJobs: (() => void) | undefined;
+    if (userProfile?.verified) {
+      unsubscribeAvailableJobs = getPendingShoppingLists(
+        (lists) => {
+          setAvailableJobsCount(lists.length);
+        },
+        (error) => {
+          console.error("Error fetching available jobs count:", error);
+          // Don't toast here as it can be annoying, but we log it.
+        }
+      );
+    } else {
+        setAvailableJobsCount(0);
+    }
+    
     return () => {
-      if (unsubscribeAgentLists) unsubscribeAgentLists();
-      if (unsubscribeAvailableJobs) unsubscribeAvailableJobs();
+      unsubscribeAgentLists();
+      if (unsubscribeAvailableJobs) {
+        unsubscribeAvailableJobs();
+      }
     };
   }, [user, userProfile?.verified]);
 
@@ -162,96 +153,90 @@ export default function AgentDashboard() {
   const completedJobs = agentLists.filter(
     (t) => t.status === 'Completed'
   ).length;
+  const openChats = agentLists.filter(list => list.status === 'Assigned' || list.status === 'In Progress').length;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-      <div className="lg:col-span-2 space-y-6">
-          <Card>
-            <CardHeader>
-               <CardTitle>Welcome, {agentName}!</CardTitle>
-               <CardDescription>Review your jobs and verification status.</CardDescription>
-            </CardHeader>
-            <CardContent>
-                <VerificationStatus />
-            </CardContent>
-          </Card>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">
-                  Available Jobs
-                </CardTitle>
-                <Briefcase className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{availableJobsCount}</div>
-                <p className="text-xs text-muted-foreground">
-                  New opportunities waiting
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">
-                  Total Transactions
-                </CardTitle>
-                <Repeat className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">
-                  {agentLists.length}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  All-time transaction history
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Jobs In Progress</CardTitle>
-                <Clock className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{jobsInProgress}</div>
-                 <p className="text-xs text-muted-foreground">
-                  Active assignments
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Completed Jobs</CardTitle>
-                <CheckCircle className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{completedJobs}</div>
-                 <p className="text-xs text-muted-foreground">
-                  Successfully fulfilled requests
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-           {error ? (
-            <Alert variant="destructive">
-                <AlertTitle>Error Loading Jobs</AlertTitle>
-                <AlertDescription>{error}</AlertDescription>
-            </Alert>
-           ) : (
-              <ShoppingLists
-                title="My Assigned Jobs"
-                description="Click a job to view the chat. Use the dropdown to update its status."
-                lists={agentLists}
-                onEdit={() => {}}
-                onDelete={() => {}}
-                onSelectList={setActiveList}
-                activeListId={activeList?.id}
-                isAgentView={true}
-              />
-           )}
-        </div>
-        <div className="lg:col-span-1 sticky top-6">
-            <ChatInterface activeList={activeList} />
-        </div>
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+            <CardTitle>Welcome, {agentName}!</CardTitle>
+            <CardDescription>Review your jobs and verification status.</CardDescription>
+        </CardHeader>
+        <CardContent>
+            <VerificationStatus />
+        </CardContent>
+      </Card>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">
+              Available Jobs
+            </CardTitle>
+            <Briefcase className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{availableJobsCount}</div>
+            <p className="text-xs text-muted-foreground">
+              New opportunities waiting
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Open Chats</CardTitle>
+            <MessageSquare className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{openChats}</div>
+            <p className="text-xs text-muted-foreground">
+              <Link href="/agent/chat" className="underline hover:text-primary">
+                Go to Chats
+              </Link>
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Jobs In Progress</CardTitle>
+            <Clock className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{jobsInProgress}</div>
+              <p className="text-xs text-muted-foreground">
+              Active assignments
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Completed Jobs</CardTitle>
+            <CheckCircle className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{completedJobs}</div>
+              <p className="text-xs text-muted-foreground">
+              Successfully fulfilled requests
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+        {error ? (
+        <Alert variant="destructive">
+            <AlertTitle>Error Loading Jobs</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+        </Alert>
+        ) : (
+          <ShoppingLists
+            title="My Assigned Jobs"
+            description="View job details here. Use the dropdown to update a job's status."
+            lists={agentLists}
+            onEdit={() => {}}
+            onDelete={() => {}}
+            isAgentView={true}
+          />
+        )}
     </div>
   );
 }

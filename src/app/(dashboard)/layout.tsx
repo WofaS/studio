@@ -65,6 +65,7 @@ const navItems: Record<UserProfile['role'], NavItem[]> = {
     { href: '/agent', icon: LayoutDashboard, label: 'Dashboard', tooltip: 'Dashboard' },
     { href: '/agent/jobs', icon: Briefcase, label: 'Available Jobs', tooltip: 'Jobs' },
     { href: '/agent/transactions', icon: Repeat, label: 'My Transactions', tooltip: 'Transactions' },
+    { href: '/agent/chat', icon: MessageSquare, label: 'Chat', tooltip: 'Chat' },
     { href: '/agent/support', icon: Ticket, label: 'Support Tickets', tooltip: 'Support' },
   ],
   Admin: [
