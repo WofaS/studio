@@ -100,6 +100,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
+   const forceRefresh = useCallback(async () => {
+    const currentUser = auth.currentUser;
+    if (currentUser) {
+      await currentUser.getIdToken(true);
+      const profile = await fetchUserProfile(currentUser);
+      setUserProfile(profile);
+    }
+  }, []);
+
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (userAuth) => {
       setLoading(true);
@@ -116,15 +126,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return () => unsubscribe();
   }, []);
   
-  const forceRefresh = useCallback(async () => {
-    if (user) {
-        setLoading(true);
-        const profile = await fetchUserProfile(user);
-        setUserProfile(profile);
-        setLoading(false);
-    }
-  }, [user]);
-
 
   const login = async (email: string, pass: string): Promise<UserProfile | null> => {
     const userCredential = await signInWithEmailAndPassword(auth, email, pass);
