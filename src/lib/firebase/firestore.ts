@@ -1,5 +1,5 @@
 
-import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp, arrayUnion } from "firebase/firestore";
+import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp, arrayUnion, runTransaction } from "firebase/firestore";
 import { app } from "./config";
 import type { ShoppingList, SupportTicket, ChatMessage, UserProfile } from "@/lib/types";
 
@@ -77,6 +77,65 @@ export function getShoppingListsForShopper(
     }
   );
 }
+
+export function getPendingShoppingLists(
+    callback: (lists: ShoppingList[]) => void,
+    onError: (error: Error) => void
+) {
+    const listsCol = collection(db, 'lists');
+    const q = query(
+        listsCol,
+        where('status', '==', 'Pending'),
+        orderBy('createdAt', 'desc')
+    );
+
+    return onSnapshot(q, (snapshot) => {
+        const lists = snapshot.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data()
+        } as ShoppingList));
+        callback(lists);
+    }, onError);
+}
+
+export function getShoppingListsForAgent(
+    agentId: string,
+    callback: (lists: ShoppingList[]) => void,
+    onError: (error: Error) => void
+) {
+    const listsCol = collection(db, 'lists');
+    const q = query(
+        listsCol,
+        where('agentId', '==', agentId),
+        orderBy('createdAt', 'desc')
+    );
+
+    return onSnapshot(q, (snapshot) => {
+        const lists = snapshot.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data()
+        } as ShoppingList));
+        callback(lists);
+    }, onError);
+}
+
+export async function acceptShoppingList(listId: string, agentId: string, agentName: string) {
+    const listRef = doc(db, 'lists', listId);
+    
+    await runTransaction(db, async (transaction) => {
+        const listDoc = await transaction.get(listRef);
+        if (!listDoc.exists() || listDoc.data().status !== 'Pending') {
+            throw new Error("This job is no longer available.");
+        }
+        
+        transaction.update(listRef, {
+            agentId,
+            agentName,
+            status: 'Assigned'
+        });
+    });
+}
+
 
 // ===== SUPPORT TICKET FUNCTIONS =====
 
