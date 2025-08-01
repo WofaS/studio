@@ -1,92 +1,70 @@
-
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper function to check if a user has a specific role
-    function hasRole(role) {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role;
+    // Helper function to check for role in the user's auth token
+    function isRole(role) {
+      return request.auth.token.role == role;
     }
 
-    // Helper function to check if the user is the owner of a document
-    function isOwner(userId) {
-      return request.auth.uid == userId;
+    // Helper function to check if the user is the shopper for a given list
+    function isOwner(resource) {
+      return request.auth.uid == resource.data.shopperId;
     }
     
-    // Helper function to check if user is admin
-    function isAdmin() {
-      return hasRole('Admin');
+    // Helper function to check if the user is the agent for a given list
+    function isAgent(resource) {
+      return request.auth.uid == resource.data.agentId;
     }
 
-    // USERS collection
+    // Rules for the 'users' collection
     match /users/{userId} {
-      // Anyone can create their own user document on signup
+      // Admins can read any user profile. Users can read their own profile.
+      allow read: if isRole('Admin') || request.auth.uid == userId;
+      // Users can create their own profile document during signup.
       allow create: if request.auth.uid == userId;
-      // Users can read their own profile, Admins can read anyone's profile
-      allow get: if isOwner(userId) || isAdmin();
-      // Users can update their own profile (displayName, phone), Admins can update any profile (role, verified)
-      allow update: if (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'phone'])) || isAdmin();
-      // Only admins can delete users (for future use, not implemented in UI)
-      allow delete: if isAdmin();
+      // Admins can update any profile. Users can only update their own displayName and phone.
+      allow update: if isRole('Admin') || (request.auth.uid == userId && request.resource.data.keys().hasAll(['displayName', 'phone']));
     }
 
-    // LISTS collection
+    // Rules for the 'lists' collection (shopping lists)
     match /lists/{listId} {
-      // Logged-in Shoppers can create lists
-      allow create: if hasRole('Shopper') && request.resource.data.shopperId == request.auth.uid;
+      // Admins, the assigned agent, or the shopper can read a list.
+      allow read: if isRole('Admin') || isAgent(resource) || isOwner(resource);
       
-      // Shoppers can read their own lists.
-      // Agents can read lists assigned to them, AND any list with 'Pending' status.
-      // Admins can read any list.
-      allow get: if isAdmin() 
-                  || (hasRole('Shopper') && resource.data.shopperId == request.auth.uid)
-                  || (hasRole('Agent') && (resource.data.agentId == request.auth.uid || resource.data.status == 'Pending'));
+      // Agents can query for available jobs ('Pending').
+      // Users can query for their own lists.
+      // Admins can perform any query.
+      allow list: if isRole('Admin') || (isRole('Agent') && request.query.status == 'Pending') || request.query.shopperId == request.auth.uid || request.query.agentId == request.auth.uid;
+      
+      // A shopper can create a list.
+      allow create: if isOwner(resource) && isRole('Shopper');
 
-      // Shoppers can update their list only if it's 'Pending', or for payment/dispute actions.
-      // Agents can accept a job, or update the status of an accepted job.
-      // Admins can update anything.
-      allow update: if isAdmin()
-                  || (hasRole('Shopper') && resource.data.shopperId == request.auth.uid && (
-                        (resource.data.status == 'Pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['listName', 'items', 'budget']))
-                        || request.resource.data.diff(resource.data).affectedKeys().hasAny(['budgetPaid', 'commissionPaid', 'disputeOpen'])
-                      ))
-                  || (hasRole('Agent') && (
-                        // Agent accepting a pending job
-                        (resource.data.status == 'Pending' && request.resource.data.status == 'Assigned' && request.resource.data.agentId == request.auth.uid)
-                        // Agent updating status of their assigned job
-                        || (resource.data.agentId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
-                      ));
+      // Admins can update any list.
+      // An assigned agent can update a list.
+      // A shopper can update their list only if it's still 'Pending'.
+      allow update: if isRole('Admin') || isAgent(resource) || (isOwner(resource) && resource.data.status == 'Pending');
 
-      // Shoppers can only delete their own lists if they are still pending.
-      // Admins can delete any list.
-      allow delete: if isAdmin() 
-                  || (hasRole('Shopper') && resource.data.shopperId == request.auth.uid && resource.data.status == 'Pending');
+      // A shopper can delete their list only if it's still 'Pending'.
+      allow delete: if isOwner(resource) && resource.data.status == 'Pending';
     }
-    
-    // CHATS collection
-    match /chats/{listId}/messages/{messageId} {
-        function isParticipant() {
-            let list = get(/databases/$(database)/documents/lists/$(listId)).data;
-            return request.auth.uid == list.shopperId || request.auth.uid == list.agentId;
-        }
 
-        // Only participants of the shopping list can read or create messages
-        allow read, create: if isParticipant();
-        // Nobody can update or delete chat messages to preserve history
-        allow update, delete: if false;
+    // Rules for chat messages, nested under a specific list
+    match /chats/{listId}/{messageId} {
+      // Only the shopper or the assigned agent can read or write chat messages.
+      allow read, write: if get(/databases/$(database)/documents/lists/$(listId)).data.shopperId == request.auth.uid || get(/databases/$(database)/documents/lists/$(listId)).data.agentId == request.auth.uid;
     }
-    
-    // TICKETS collection
+
+    // Rules for support tickets
     match /tickets/{ticketId} {
-        // Logged-in users can create tickets for themselves
-        allow create: if request.auth.uid != null && request.resource.data.userId == request.auth.uid;
-        // Users can read their own tickets, Admins can read all tickets
-        allow read: if isOwner(resource.data.userId) || isAdmin();
-        // Only admins can update ticket status or add responses
-        allow update: if isAdmin();
-        // Nobody can delete tickets
-        allow delete: if false;
+       // Admins can perform any action on tickets.
+      // The user who created the ticket can read it and create it.
+      allow read, create: if isRole('Admin') || request.auth.uid == resource.data.userId;
+      // Only Admins can update tickets (e.g., change status, add admin responses).
+      allow update: if isRole('Admin');
+      // Tickets cannot be deleted.
+      allow delete: if false;
     }
   }
 }
