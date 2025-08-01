@@ -79,20 +79,19 @@ function getRole(userProfile: UserProfile | null): keyof typeof navItems {
 }
 
 
-function getPageTitle(pathname: string): string {
+function getPageTitle(pathname: string, role: string): string {
     if (pathname.includes('/profile')) return 'My Profile';
 
-  // Flatten all possible nav items into a single array
-  const allNavItems = Object.values(navItems).flat();
-  const item = allNavItems.find(it => it.href === pathname);
+    const allNavItems = Object.values(navItems).flat();
+    const item = allNavItems.find(it => pathname.startsWith(it.href));
 
-  if (item) return item.label;
+    if (item) return item.label;
 
-  // Fallback title
-  const role = pathname.split('/')[1] || '';
-  const roleCapitalized = role.charAt(0).toUpperCase() + role.slice(1);
-  return `${roleCapitalized} Dashboard`;
+    // Fallback title
+    const roleCapitalized = role.charAt(0).toUpperCase() + role.slice(1);
+    return `${roleCapitalized} Dashboard`;
 }
+
 
 function ThemeToggle() {
     const { setTheme, theme } = useTheme();
@@ -118,13 +117,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   // This hook ensures the user is on the correct dashboard for their role.
   React.useEffect(() => {
-    if (loading || !userProfile) {
-      return; // Wait until loading is finished and profile is available
+    if (loading) {
+      return; // Wait until authentication state is resolved
+    }
+
+    if (!userProfile) {
+      // If loading is done and there's no user, redirect to login
+      router.push('/login');
+      return;
     }
 
     const rolePath = `/${userProfile.role.toLowerCase()}`;
 
-    // If the user is not on their designated dashboard path, and not on the shared profile page, redirect them.
+    // If the user is on a dashboard path that doesn't match their role, redirect them.
+    // The profile page is a shared exception.
     if (!pathname.startsWith(rolePath) && pathname !== '/profile') {
       router.push(rolePath);
     }
@@ -133,14 +139,22 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   if (loading || !user || !userProfile) {
     return (
         <div className="flex items-center justify-center min-h-screen">
-            <Skeleton className="w-full h-full" />
+             <div className="p-4 w-full max-w-7xl mx-auto">
+                <div className="flex gap-4">
+                    <Skeleton className="h-[95vh] w-16 rounded-lg" />
+                    <div className="flex-1 space-y-4">
+                        <Skeleton className="h-14 w-full rounded-lg" />
+                        <Skeleton className="h-[85vh] w-full rounded-lg" />
+                    </div>
+                </div>
+            </div>
         </div>
     )
   }
   
   const role = getRole(userProfile);
   const currentNavItems = navItems[role] || navItems.shopper;
-  const pageTitle = getPageTitle(pathname);
+  const pageTitle = getPageTitle(pathname, role);
 
 
   const handleLogout = async () => {
@@ -181,7 +195,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <SidebarMenuItem key={`${item.href}-${item.label}`}>
                 <Link href={item.href} passHref>
                   <SidebarMenuButton
-                    isActive={pathname === item.href}
+                    isActive={pathname.startsWith(item.href)}
                     tooltip={{ children: item.tooltip }}
                   >
                     <item.icon />
