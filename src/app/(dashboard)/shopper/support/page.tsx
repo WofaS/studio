@@ -13,7 +13,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { getTicketsForUser } from '@/lib/firebase/firestore';
 import type { SupportTicket } from '@/lib/types';
-import { TicketTable } from '@/components/ticket-table';
+import { TicketAccordion } from '@/components/ticket-table';
 import { NewTicketDialog } from '@/components/new-ticket-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -33,7 +33,19 @@ export default function ShopperSupportPage() {
         setLoading(true);
         const unsubscribe = getTicketsForUser(user.uid, 
             (fetchedTickets) => {
-                setTickets(fetchedTickets);
+                 const serializedTickets = fetchedTickets.map(ticket => ({
+                    ...ticket,
+                    createdAt: ticket.createdAt && typeof (ticket.createdAt as any).toMillis === 'function' 
+                        ? (ticket.createdAt as any).toMillis() 
+                        : ticket.createdAt,
+                    responses: (ticket.responses || []).map(res => ({
+                        ...res,
+                        createdAt: res.createdAt && typeof (res.createdAt as any).toMillis === 'function'
+                            ? (res.createdAt as any).toMillis()
+                            : res.createdAt
+                    }))
+                }));
+                setTickets(serializedTickets);
                 setError(null);
                 setLoading(false);
             },
@@ -50,7 +62,7 @@ export default function ShopperSupportPage() {
         );
         return () => unsubscribe();
     }
-  }, [user]);
+  }, [user, toast]);
 
   const handleDialogSuccess = (newTicket: SupportTicket) => {
     // Realtime listener will handle the update. No need to optimistically add.
@@ -60,9 +72,9 @@ export default function ShopperSupportPage() {
     if (loading) {
       return (
         <div className="space-y-4">
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-20 w-full" />
         </div>
       );
     }
@@ -75,7 +87,7 @@ export default function ShopperSupportPage() {
       );
     }
     
-    return <TicketTable tickets={tickets} />;
+    return <TicketAccordion tickets={tickets} />;
   }
 
   return (
