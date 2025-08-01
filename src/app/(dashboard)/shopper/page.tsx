@@ -64,58 +64,55 @@ export default function ShopperDashboard() {
 
 
   useEffect(() => {
-    if (user) {
-      setLoading(true);
-      setErrorState(null);
-      
-      const handleAuthChange = (currentUser: typeof user | null) => {
-        if (!currentUser) {
-            setLoading(false);
-            return;
-        }
-        
-        const unsubscribe = getShoppingListsForShopper(currentUser.uid, (lists) => {
-            setShoppingLists(lists);
-            setErrorState(null); // Clear errors on successful fetch
-
-            const currentActiveListStillExists = lists.some(l => l.id === activeList?.id);
-            if (activeList && currentActiveListStillExists) {
-               setActiveList(lists.find(l => l.id === activeList.id) || null);
-            } else {
-               const firstActive = lists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled');
-               setActiveList(firstActive || null);
-            }
-
-            setLoading(false);
-        }, (err: any) => {
-            console.error("Error fetching shopping lists:", err);
-
-            if (err.code === 'failed-precondition' && err.message.includes('currently building')) {
-                setErrorState({ type: 'indexing', message: 'The database is being updated. This page will refresh automatically. This may take a few minutes.' });
-                // Optional: auto-retry after a delay
-                setTimeout(() => {
-                    handleAuthChange(user); 
-                }, 30000); // Retry after 30 seconds
-            } else {
-                setErrorState({ type: 'generic', message: 'Could not fetch your shopping lists.' });
-                toast({
-                    variant: 'destructive',
-                    title: 'Error',
-                    description: 'Could not fetch your shopping lists.'
-                });
-            }
-            setLoading(false);
-        });
-
-        return () => unsubscribe();
-      };
-      
-      handleAuthChange(user);
-
-    } else {
-        setLoading(false);
+    if (!user?.uid) {
+      setLoading(false);
+      return;
     }
-  }, [user]); // Removed activeList and toast from dependency array
+
+    setLoading(true);
+    setErrorState(null);
+
+    const unsubscribe = getShoppingListsForShopper(
+      user.uid,
+      (lists) => {
+        setShoppingLists(lists);
+        setErrorState(null);
+
+        // This function needs to be stable and not depend on `activeList` state
+        // It should derive the next active list based on the new `lists` data
+        setActiveList(prevActiveList => {
+            const currentActiveListExists = lists.some(l => l.id === prevActiveList?.id);
+            if (currentActiveListExists) {
+                // Find the updated version of the currently active list
+                return lists.find(l => l.id === prevActiveList!.id) || null;
+            } else {
+                // If the active list was deleted or is no longer available, find a new one
+                return lists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled') || null;
+            }
+        });
+        
+        setLoading(false);
+      },
+      (err: any) => {
+        console.error("Error fetching shopping lists:", err);
+
+        if (err.code === 'failed-precondition' && err.message.includes('currently building')) {
+            setErrorState({ type: 'indexing', message: 'The database is being updated. This page will refresh automatically. This may take a few minutes.' });
+        } else {
+            setErrorState({ type: 'generic', message: 'Could not fetch your shopping lists.' });
+            toast({
+                variant: 'destructive',
+                title: 'Error',
+                description: 'Could not fetch your shopping lists.'
+            });
+        }
+        setLoading(false);
+      }
+    );
+
+    // Cleanup subscription on unmount
+    return () => unsubscribe();
+  }, [user?.uid]); // Only re-run the effect if the user ID changes
 
 
   const handleDialogSuccess = (list: ShoppingList) => {
@@ -133,6 +130,10 @@ export default function ShopperDashboard() {
   };
 
   const handleDelete = async (listId: string) => {
+    // If the list being deleted is the active one, reset activeList
+    if (activeList?.id === listId) {
+        setActiveList(null);
+    }
     try {
       await deleteShoppingList(listId);
       toast({
