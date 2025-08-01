@@ -176,10 +176,10 @@ export function NewTicketDialog({
                                 <CommandGroup>
                                 {suggestedSubjects.map((s) => (
                                     <CommandItem
-                                        value={s.label}
+                                        value={s.value}
                                         key={s.value}
-                                        onSelect={() => {
-                                            form.setValue("subject", s.value);
+                                        onSelect={(currentValue) => {
+                                            form.setValue("subject", currentValue);
                                             setPopoverOpen(false);
                                         }}
                                     >
