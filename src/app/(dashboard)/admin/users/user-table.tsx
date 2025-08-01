@@ -86,6 +86,7 @@ export function UserManagementTable({ users: initialUsers }: UserManagementTable
         )
       );
       
+      // THIS IS THE CRITICAL FIX: Force refresh the admin's token
       await forceRefresh();
 
       toast({
