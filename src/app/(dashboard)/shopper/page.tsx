@@ -1,3 +1,4 @@
+
 'use client';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,18 +16,14 @@ import { useAuth } from '@/hooks/use-auth';
 import { NewRequestDialog } from './new-request-dialog';
 import { useState } from 'react';
 
-// NOTE: This will be replaced with actual data fetching from Firestore.
-const shopperRequests: ShoppingRequest[] = [];
-
 export default function ShopperDashboard() {
   const { user } = useAuth();
   const shopperName = user?.displayName || 'Shopper';
   const [isNewRequestOpen, setIsNewRequestOpen] = useState(false);
+  const [shopperRequests, setShopperRequests] = useState<ShoppingRequest[]>([]);
 
   const handleRequestCreated = (newRequest: ShoppingRequest) => {
-    // Here you would typically refetch the requests or add the new one to the local state
-    // For now, we can just log it.
-    console.log('New request created:', newRequest);
+    setShopperRequests(prevRequests => [newRequest, ...prevRequests]);
   };
 
   return (
