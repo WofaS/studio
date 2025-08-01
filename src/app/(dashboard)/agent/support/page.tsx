@@ -50,7 +50,7 @@ export default function AgentSupportPage() {
         );
         return () => unsubscribe();
     }
-  }, [user, toast]);
+  }, [user]);
 
   const handleDialogSuccess = (newTicket: SupportTicket) => {
     // Realtime listener will handle the update. No need to optimistically add.

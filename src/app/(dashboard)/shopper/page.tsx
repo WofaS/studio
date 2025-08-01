@@ -115,7 +115,7 @@ export default function ShopperDashboard() {
     } else {
         setLoading(false);
     }
-  }, [user, toast]); // Removed activeList from dependency array
+  }, [user]); // Removed activeList and toast from dependency array
 
 
   const handleDialogSuccess = (list: ShoppingList) => {

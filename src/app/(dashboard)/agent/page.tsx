@@ -134,7 +134,7 @@ export default function AgentDashboard() {
     } else {
         setLoading(false);
     }
-  }, [user, userProfile?.verified, toast]);
+  }, [user, userProfile?.verified]);
 
 
   if (loading) {

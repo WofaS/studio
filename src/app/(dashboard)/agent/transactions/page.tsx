@@ -42,7 +42,7 @@ export default function AgentTransactionsPage() {
             );
             return () => unsubscribe();
         }
-    }, [user, toast]);
+    }, [user]);
 
     if (loading) {
         return (
