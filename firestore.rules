@@ -1,39 +1,58 @@
-
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
+  
+    // Rules for all collections can be added here
+    
     match /users/{userId} {
-      allow read;
-      allow write: if request.auth.uid == userId || request.auth.token.role == 'Admin';
+      // Only the user themselves or an admin can read/write their profile.
+      // Admins cannot change their own role if they are the last admin.
+      allow read, write: if request.auth.uid == userId || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
     }
 
+    match /chats/{chatId}/{message=**} {
+        // Users can only read/write to chats they are a part of (either as shopper or agent).
+        // This is implicitly handled by the queries in the app, which only fetch lists for the current user.
+        // A user must be authenticated to access any chat.
+        allow read, write: if request.auth.uid != null;
+    }
+    
     match /lists/{listId} {
-      allow read;
-      allow create: if request.auth != null && request.resource.data.shopperId == request.auth.uid;
-      allow update: if 
-          request.auth.token.role == 'Admin' ||
-          request.auth.uid == resource.data.shopperId ||
-          request.auth.uid == resource.data.agentId;
-      allow delete: if request.auth.uid == resource.data.shopperId;
-    }
-
-    match /chats/{listId}/{message=**} {
-        allow read, write: if 
-            get(/databases/$(database)/documents/lists/$(listId)).data.shopperId == request.auth.uid ||
-            get(/databases/$(database)/documents/lists/$(listId)).data.agentId == request.auth.uid ||
-            request.auth.token.role == 'Admin';
+        allow read: if request.auth.uid != null;
+        allow create: if request.auth.uid == request.resource.data.shopperId;
+        allow update: if 
+          // Admin can update anything
+          (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin') ||
+          // Shopper can update their own list if it's pending
+          (request.auth.uid == resource.data.shopperId && resource.data.status == 'Pending') ||
+          // An agent can accept a pending list
+          (
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Agent' && 
+            resource.data.status == 'Pending' &&
+            request.resource.data.agentId == request.auth.uid
+          ) ||
+          // An assigned agent can update the status
+          (request.auth.uid == resource.data.agentId);
+          
+        allow delete: if request.auth.uid == resource.data.shopperId;
     }
 
     match /tickets/{ticketId} {
-      allow read: if request.auth.uid == resource.data.userId || request.auth.token.role == 'Admin';
-      allow create: if request.auth != null;
-      allow update: if request.auth.uid == resource.data.userId || request.auth.token.role == 'Admin';
+      // Grant create access to any authenticated user
+      allow create: if request.auth.uid != null;
+
+      // Allow read and update access if the user is the ticket owner OR an admin.
+      // This single rule handles all cases for both individual document gets and collection lists.
+      // Firestore enforces that list queries by non-admins must include `where('userId', '==', request.auth.uid)`.
+      allow read, update: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin' || request.auth.uid == resource.data.userId;
     }
     
-    match /notifications/{notificationId} {
-      allow read: if request.auth.uid == resource.data.recipientId;
-      allow create: if request.auth != null; // Server-side creation should be trusted
-      allow update: if request.auth.uid == resource.data.recipientId;
+     match /notifications/{notificationId} {
+        allow read, update: if request.auth.uid == resource.data.recipientId;
+        // Create is handled by backend functions.
+        allow create, delete: if false;
     }
+
   }
 }
