@@ -3,40 +3,52 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // Users can only read their own profile, but any authenticated user can create one.
-    match /users/{userId} {
-      allow read, update, delete: if request.auth != null && request.auth.uid == userId;
-      allow create: if request.auth != null;
+  
+    // Get user role helper function
+    function getRole(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data.role;
     }
 
-    // Rules for Shopping Lists
-    match /lists/{listId} {
-      // Shoppers can create, read, update, and delete their own lists.
-      // Agents can read lists assigned to them.
-      allow read: if request.auth != null && (request.auth.uid == resource.data.shopperId || request.auth.uid == resource.data.agentId);
-      allow create: if request.auth != null && request.auth.uid == request.resource.data.shopperId;
-      allow update, delete: if request.auth != null && request.auth.uid == resource.data.shopperId;
-
-      // Allow agents to accept a job (update status and agentId)
-      // This is handled more securely in the transaction itself, but this rule allows the client call.
-      allow update: if request.auth != null && resource.data.agentId == null && request.resource.data.agentId == request.auth.uid;
-    }
-
-    // Rules for Chats
-    match /chats/{listId}/messages/{messageId} {
-      // Only the shopper or the assigned agent can read or write messages.
-      allow read, create: if request.auth != null && (request.auth.uid == get(/databases/$(database)/documents/lists/$(listId)).data.shopperId || request.auth.uid == get(/databases/$(database)/documents/lists/$(listId)).data.agentId);
+    // Allow admins to read anything for moderation and support
+    match /{document=**} {
+      allow read: if getRole(request.auth.uid) == 'Admin';
     }
     
-    // Rules for Support Tickets
-    match /tickets/{ticketId} {
-        // Admins can read/write any ticket.
-        // Users can create tickets for themselves.
-        // Users can read tickets they created.
-        allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
-        allow read, update: if request.auth != null && (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin' || request.auth.uid == resource.data.userId);
+    match /users/{userId} {
+      // Users can read/update their own profile.
+      // Anyone can create a user doc on signup.
+      allow read, update: if request.auth.uid == userId;
+      allow create: if request.auth.uid != null;
     }
 
+    match /lists/{listId} {
+      // Shoppers can CRUD their own lists.
+      allow create: if request.auth.uid != null;
+      allow read, update, delete: if request.auth.uid == resource.data.shopperId;
+      
+      // Agents can read lists assigned to them.
+      allow read: if request.auth.uid == resource.data.agentId;
+
+      // Authenticated users (specifically agents) can read pending lists
+      allow list: if request.auth.uid != null;
+    }
+
+    match /tickets/{ticketId} {
+      // Users can create and read their own tickets.
+      allow create, read: if request.auth.uid == resource.data.userId;
+      
+      // Admins can update any ticket (e.g., to change status or add a response).
+      allow update: if getRole(request.auth.uid) == 'Admin';
+    }
+    
+    match /chats/{listId}/{messageId} {
+        // A user can read chat messages if they are the shopper or the assigned agent for the list.
+        allow read: if request.auth.uid == get(/databases/$(database)/documents/lists/$(listId)).data.shopperId || 
+                     request.auth.uid == get(/databases/$(database)/documents/lists/$(listId)).data.agentId;
+        
+        // A user can write chat messages if they are the shopper or the assigned agent.
+        allow create: if request.auth.uid == get(/databases/$(database)/documents/lists/$(listId)).data.shopperId ||
+                       request.auth.uid == get(/databases/$(database)/documents/lists/$(listId)).data.agentId;
+    }
   }
 }
