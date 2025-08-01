@@ -42,20 +42,34 @@ export async function deleteShoppingList(listId: string) {
 }
 
 export function getShoppingListsForShopper(
-    shopperId: string,
-    callback: (lists: ShoppingList[]) => void,
-    onError: (error: Error) => void
+  shopperId: string,
+  callback: (lists: ShoppingList[]) => void,
+  onError: (error: Error) => void
 ) {
-    const listsCol = collection(db, 'lists');
-    const q = query(listsCol, where("shopperId", "==", shopperId), orderBy("createdAt", "desc"));
+  const listsCol = collection(db, 'lists');
+  const q = query(
+    listsCol,
+    where('shopperId', '==', shopperId),
+    orderBy('createdAt', 'desc')
+  );
 
-    return onSnapshot(q, (snapshot) => {
-        const lists = snapshot.docs.map(doc => ({
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const lists = snapshot.docs.map(
+        (doc) =>
+          ({
             id: doc.id,
-            ...doc.data()
-        } as ShoppingList));
-        callback(lists);
-    }, onError);
+            ...doc.data(),
+          } as ShoppingList)
+      );
+      callback(lists);
+    },
+    (err) => {
+      console.error('Error in getShoppingListsForShopper snapshot:', err);
+      onError(err);
+    }
+  );
 }
 
 // ===== SUPPORT TICKET FUNCTIONS =====
