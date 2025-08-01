@@ -1,8 +1,9 @@
+
 'use client';
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { useAuth } from "@/hooks/use-auth";
+import { useState, useEffect } from "react";
+import { useAuth, UserProfile } from "@/hooks/use-auth";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -21,12 +22,13 @@ import { auth } from "@/lib/firebase/auth";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, loginWithGoogle } = useAuth();
+  const { login, loginWithGoogle, userProfile } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [isAwaitingRedirect, setIsAwaitingRedirect] = useState(false);
 
   const handleLoginRedirect = (role: 'Admin' | 'Agent' | 'Shopper') => {
     switch(role) {
@@ -44,34 +46,57 @@ export default function LoginPage() {
     }
   }
 
+  // This effect will run when the userProfile from the context is updated
+  // and will perform the redirect if we are waiting for it.
+  useEffect(() => {
+    if (isAwaitingRedirect && userProfile) {
+      handleLoginRedirect(userProfile.role);
+    }
+    // We only want this to run when userProfile or isAwaitingRedirect changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userProfile, isAwaitingRedirect]);
+
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setIsAwaitingRedirect(false);
     setError('');
     try {
-      const userProfile = await login(email, password);
-      handleLoginRedirect(userProfile.role);
+      const profile = await login(email, password);
+      // If the role is immediately available and correct, redirect.
+      // Otherwise, set the flag to wait for the useEffect hook.
+      if (profile.role !== 'Shopper') {
+        handleLoginRedirect(profile.role);
+      } else {
+        setIsAwaitingRedirect(true);
+      }
     } catch (err: any) {
       setError(err.message || 'Failed to login.');
-    } finally {
       setLoading(false);
     }
   }
 
   const handleGoogleLogin = async () => {
     setGoogleLoading(true);
+    setIsAwaitingRedirect(false);
     setError('');
     try {
         auth.useDeviceLanguage();
-        const userProfile = await loginWithGoogle();
-        handleLoginRedirect(userProfile.role);
+        const profile = await loginWithGoogle();
+         if (profile.role !== 'Shopper') {
+            handleLoginRedirect(profile.role);
+        } else {
+            setIsAwaitingRedirect(true);
+        }
     } catch (err: any) {
         console.error("Google Login Error:", err);
         setError(err.message || 'Failed to login with Google.');
-    } finally {
         setGoogleLoading(false);
     }
   }
+
+  const showSpinner = loading || googleLoading || isAwaitingRedirect;
 
   return (
     <div className="flex items-center justify-center min-h-screen bg-background">
@@ -115,13 +140,13 @@ export default function LoginPage() {
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
-            <Button type="submit" className="w-full" disabled={loading || googleLoading}>
-                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Login
+            <Button type="submit" className="w-full" disabled={showSpinner}>
+                {showSpinner && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {isAwaitingRedirect ? 'Redirecting...' : 'Login'}
             </Button>
-            <Button variant="outline" className="w-full" type="button" onClick={handleGoogleLogin} disabled={loading || googleLoading}>
-                 {googleLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Login with Google
+            <Button variant="outline" className="w-full" type="button" onClick={handleGoogleLogin} disabled={showSpinner}>
+                 {showSpinner && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {isAwaitingRedirect ? 'Redirecting...' : 'Login with Google'}
             </Button>
           </form>
           <div className="mt-4 text-center text-sm">

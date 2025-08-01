@@ -84,8 +84,12 @@ const fetchUserProfile = async (user: User): Promise<UserProfile> => {
         // This case should ideally not be hit if profiles are created on signup.
         // But as a fallback, create a profile.
         await createUserProfileDocument(user, { role: 'Shopper' });
+        // After creating, fetch again to get the full profile with the default role
+        const tokenResult = await user.getIdTokenResult(true);
+        const role = (tokenResult.claims.role || 'Shopper') as 'Shopper' | 'Agent' | 'Admin';
         const newSnapshot = await getDoc(userRef);
-        return newSnapshot.data() as UserProfile;
+        const dbProfile = newSnapshot.data()
+        return { ...dbProfile, role } as UserProfile;
     }
 }
 
@@ -115,11 +119,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const login = async (email: string, pass: string): Promise<UserProfile> => {
     const userCredential = await signInWithEmailAndPassword(auth, email, pass);
-    // After signing in, fetch the complete profile with the correct role.
+    // onAuthStateChanged will handle setting the user and profile state.
+    // We still fetch here to return the profile to the login page for redirection.
     const profile = await fetchUserProfile(userCredential.user);
-    // Also update the context's state
-    setUserProfile(profile);
-    setUser(userCredential.user);
     return profile;
   };
 
@@ -144,7 +146,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         throw new Error(errorData.error || 'Failed to set user role during signup.');
     }
 
-    await handleAuthChange(user); // Re-run auth change logic
+    // `onAuthStateChanged` will be triggered by `createUserWithEmailAndPassword`
+    // and will handle setting the correct user state.
     return userCredential;
   };
 
@@ -163,7 +166,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const { user } = userCredential;
     const userRef = doc(db, 'users', user.uid);
     const snapshot = await getDoc(userRef);
-    let role: 'Shopper' | 'Agent' | 'Admin' = 'Shopper';
 
     if (!snapshot.exists()) {
         await createUserProfileDocument(user, { role: 'Shopper' });
@@ -175,10 +177,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         });
     }
     
-    // After signing in or creating the profile, fetch the complete profile.
+    // `onAuthStateChanged` will be triggered by `signInWithPopup`
+    // and will set the user state. We fetch here to return to the login page.
     const profile = await fetchUserProfile(user);
-    setUserProfile(profile);
-    setUser(user);
     return profile;
   }
 
