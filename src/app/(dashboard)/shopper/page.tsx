@@ -34,30 +34,33 @@ export default function ShopperDashboard() {
   useEffect(() => {
     if (user) {
       setLoading(true);
-      getShoppingListsForShopper(user.uid)
-        .then(lists => {
-          setShoppingLists(lists);
-          // Set the first assigned list as active by default
-          const firstActive = lists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled');
-          if (firstActive) {
-            setActiveList(firstActive);
-          }
-        })
-        .catch(err => {
-            console.error("Error fetching shopping lists:", err);
-            toast({
-                variant: 'destructive',
-                title: 'Error',
-                description: 'Could not fetch your shopping lists.'
-            })
-        })
-        .finally(() => {
-            setLoading(false);
+      const unsubscribe = getShoppingListsForShopper(user.uid, (lists) => {
+        setShoppingLists(lists);
+        if (!activeList || !lists.find(l => l.id === activeList.id)) {
+            const firstActive = lists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled');
+            if (firstActive) {
+                setActiveList(firstActive);
+            } else if (activeList) {
+                setActiveList(null);
+            }
+        }
+        setLoading(false);
+      }, (err) => {
+        console.error("Error fetching shopping lists:", err);
+        toast({
+            variant: 'destructive',
+            title: 'Error',
+            description: 'Could not fetch your shopping lists.'
         });
+        setLoading(false);
+      });
+
+      return () => unsubscribe();
+
     } else {
         setLoading(false);
     }
-  }, [user, toast]);
+  }, [user, toast, activeList]);
 
 
   const handleDialogSuccess = (list: ShoppingList) => {
@@ -84,7 +87,7 @@ export default function ShopperDashboard() {
   const handleDelete = async (listId: string) => {
     try {
       await deleteShoppingList(listId);
-      setShoppingLists(prevLists => prevLists.filter(l => l.id !== listId));
+      // The real-time listener will update the list automatically.
       if (activeList?.id === listId) {
         setActiveList(null);
       }
