@@ -1,4 +1,5 @@
-import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where } from "firebase/firestore";
+
+import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc } from "firebase/firestore";
 import { app } from "./config";
 import type { ShoppingList } from "@/lib/types";
 
@@ -40,6 +41,19 @@ export async function createShoppingList(listData: Omit<ShoppingList, 'id' | 'cr
     });
     return docRef.id;
 }
+
+// Function to update an existing shopping list
+export async function updateShoppingList(listId: string, data: Partial<ShoppingList>) {
+    const listRef = doc(db, 'lists', listId);
+    await updateDoc(listRef, data);
+}
+
+// Function to delete a shopping list
+export async function deleteShoppingList(listId: string) {
+    const listRef = doc(db, 'lists', listId);
+    await deleteDoc(listRef);
+}
+
 
 // Function to get all shopping lists for a specific shopper
 export async function getShoppingListsForShopper(shopperId: string): Promise<ShoppingList[]> {

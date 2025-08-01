@@ -1,4 +1,6 @@
 
+'use client';
+
 import {
   Card,
   CardContent,
@@ -17,11 +19,27 @@ import type { ShoppingList } from '@/lib/types';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Button } from './ui/button';
+import { Pencil, Trash2 } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+
 
 type ShoppingListsProps = {
   title: string;
   description: string;
   lists: ShoppingList[];
+  onEdit: (list: ShoppingList) => void;
+  onDelete: (listId: string) => void;
 };
 
 function formatDate(timestamp: ShoppingList['createdAt']) {
@@ -37,6 +55,8 @@ export function ShoppingLists({
   title,
   description,
   lists,
+  onEdit,
+  onDelete,
 }: ShoppingListsProps) {
   return (
     <Card>
@@ -53,11 +73,11 @@ export function ShoppingLists({
         <Accordion type="single" collapsible className="w-full">
             {lists.map((list) => (
                 <AccordionItem value={list.id} key={list.id}>
-                    <AccordionTrigger className="hover:bg-accent/50 px-4 rounded-md transition-colors">
+                    <AccordionTrigger className="hover:bg-accent/50 px-4 rounded-md transition-colors group">
                         <div className="flex justify-between w-full items-center">
                             <div className="flex-1 text-left">
                                 <p className="font-semibold">{list.listName}</p>
-                                <p className="text-sm text-muted-foreground">{list.items.length} items &bull; Budget: ${list.budget.toFixed(2)}</p>
+                                <p className="text-sm text-muted-foreground">{list.items.length} items &bull; Budget: GH₵{list.budget.toFixed(2)}</p>
                             </div>
                              <div className="flex items-center gap-4 pr-4">
                                <span className="text-sm text-muted-foreground hidden md:block">
@@ -65,16 +85,44 @@ export function ShoppingLists({
                                 </span>
                                <Badge
                                     className={cn(
+                                        'transition-opacity',
                                         list.status === 'Completed' && 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
                                         list.status === 'In Progress' && 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
                                         list.status === 'Pending' && 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200',
                                         list.status === 'Cancelled' && 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
                                         list.status === 'Assigned' && 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200',
-                                        "border-transparent"
+                                        "border-transparent",
+                                        "group-hover:opacity-0"
                                     )}
                                 >
                                     {list.status}
                                 </Badge>
+                                {list.status === 'Pending' && (
+                                  <div className="absolute right-12 hidden group-hover:flex items-center gap-1 transition-all">
+                                    <Button variant="ghost" size="icon" className="h-8 w-8 hover:text-primary" onClick={(e) => { e.stopPropagation(); onEdit(list); }}>
+                                      <Pencil className="h-4 w-4" />
+                                    </Button>
+                                    <AlertDialog onOpenChange={(e) => e.stopPropagation()}>
+                                      <AlertDialogTrigger asChild>
+                                        <Button variant="ghost" size="icon" className="h-8 w-8 hover:text-destructive" onClick={(e) => e.stopPropagation()}>
+                                          <Trash2 className="h-4 w-4" />
+                                        </Button>
+                                      </AlertDialogTrigger>
+                                      <AlertDialogContent onClick={(e) => e.stopPropagation()}>
+                                        <AlertDialogHeader>
+                                          <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                                          <AlertDialogDescription>
+                                            This action cannot be undone. This will permanently delete your shopping list.
+                                          </AlertDialogDescription>
+                                        </AlertDialogHeader>
+                                        <AlertDialogFooter>
+                                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                          <AlertDialogAction onClick={() => onDelete(list.id)}>Continue</AlertDialogAction>
+                                        </AlertDialogFooter>
+                                      </AlertDialogContent>
+                                    </AlertDialog>
+                                  </div>
+                                )}
                              </div>
                         </div>
                     </AccordionTrigger>
@@ -102,8 +150,8 @@ export function ShoppingLists({
                                             {item.description && <p className="text-xs text-muted-foreground">{item.description}</p>}
                                         </TableCell>
                                         <TableCell className="text-center">{quantity}</TableCell>
-                                        <TableCell className="text-right">${price.toFixed(2)}</TableCell>
-                                        <TableCell className="text-right font-medium">${(quantity * price).toFixed(2)}</TableCell>
+                                        <TableCell className="text-right">GH₵{price.toFixed(2)}</TableCell>
+                                        <TableCell className="text-right font-medium">GH₵{(quantity * price).toFixed(2)}</TableCell>
                                     </TableRow>
                                     )
                                 })}
