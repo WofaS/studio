@@ -13,7 +13,7 @@ import { ChatInterface } from '@/components/chat-interface';
 import { PlusCircle } from 'lucide-react';
 import type { ShoppingList } from '@/lib/types';
 import { useAuth } from '@/hooks/use-auth';
-import { NewListDialog } from '@/app/(dashboard)/shopper/new-request-dialog';
+import { NewListDialog } from './new-request-dialog';
 import { useState, useEffect } from 'react';
 import { deleteShoppingList, getShoppingListsForShopper } from '@/lib/firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
