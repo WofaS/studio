@@ -2,7 +2,7 @@
 'use server';
 
 import { getAdminDb } from '@/lib/firebase/admin';
-import type { UserProfile, SupportTicket, TicketResponse } from '@/lib/types';
+import type { UserProfile, SupportTicket, ShoppingList } from '@/lib/types';
 
 export async function getAdminUsers(): Promise<UserProfile[]> {
     const db = getAdminDb();
@@ -45,4 +45,21 @@ export async function getAdminAllTickets(): Promise<SupportTicket[]> {
         } as SupportTicket;
     });
     return tickets;
+}
+
+export async function getAdminAllShoppingLists(): Promise<ShoppingList[]> {
+    const db = getAdminDb();
+    const listsSnapshot = await db.collection('lists').orderBy('createdAt', 'desc').get();
+    const lists = listsSnapshot.docs.map(doc => {
+        const data = doc.data();
+        // Serialize Firestore Timestamps to numbers to pass from Server to Client components
+        if (data.createdAt && typeof data.createdAt.toMillis === 'function') {
+            data.createdAt = data.createdAt.toMillis();
+        }
+        return {
+            id: doc.id,
+            ...data
+        } as ShoppingList;
+    });
+    return lists;
 }
