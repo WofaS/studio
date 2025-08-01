@@ -74,8 +74,10 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
   const [replyLoading, setReplyLoading] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [statusLoading, setStatusLoading] = useState(false);
-  const { userProfile } = useAuth();
+  const { user, userProfile } = useAuth();
   const isAdmin = userProfile?.role === 'Admin';
+  const isTicketOwner = user?.uid === ticket.userId;
+  const canReply = (isAdmin || isTicketOwner) && ticket.status !== 'Closed' && onReply;
 
 
   const handleSuggestReply = async () => {
@@ -126,13 +128,15 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
         createdAt: ticket.createdAt,
         mediaUrls: ticket.mediaUrls || [],
         senderRole: 'User' as const,
+        senderId: ticket.userId
     },
     ...(ticket.responses || []).map(r => ({
-        senderName: r.senderName,
+        senderName: r.senderId === user?.uid ? "You" : r.senderName,
         message: r.message,
         createdAt: r.createdAt,
         mediaUrls: r.mediaUrls || [],
-        senderRole: r.senderRole || (r.senderName === 'Admin' ? 'Admin' : 'User') as 'Admin' | 'User',
+        senderRole: r.senderRole,
+        senderId: r.senderId,
     }))
   ].sort((a, b) => (a.createdAt as number) - (b.createdAt as number));
 
@@ -144,23 +148,30 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
             <div className="space-y-4 max-h-96 overflow-y-auto pr-2 border rounded-md p-4 bg-muted/50">
                 {allMessages.length > 0 ? (
                     allMessages.map((res, index) => (
-                        <div key={index} className={cn("flex gap-3", res.senderRole === 'Admin' && 'items-start')}>
-                            <Avatar className="h-8 w-8">
-                                <AvatarFallback>{res.senderName?.charAt(0)}</AvatarFallback>
-                            </Avatar>
-                            <div className={cn("flex-1 rounded-md p-3", res.senderRole === 'Admin' ? 'bg-primary/10 border border-primary/20' : 'bg-background')}>
+                        <div key={index} className={cn("flex gap-3", res.senderId !== user?.uid && 'items-start')}>
+                             {res.senderId !== user?.uid && (
+                                <Avatar className="h-8 w-8">
+                                    <AvatarFallback>{res.senderName?.charAt(0)}</AvatarFallback>
+                                </Avatar>
+                            )}
+                            <div className={cn("flex-1 rounded-md p-3", res.senderId === user?.uid ? 'bg-primary text-primary-foreground' : (res.senderRole === 'Admin' ? 'bg-secondary' : 'bg-background') )}>
                                 <div className="flex items-center justify-between">
                                     <p className="font-semibold text-sm flex items-center gap-2">
                                         {res.senderName}
-                                        {res.senderRole === 'Admin' && <Badge variant="secondary" className="text-xs"><UserCheck className="w-3 h-3 mr-1" /> Admin</Badge>}
+                                        {res.senderRole === 'Admin' && <Badge variant="outline" className="text-xs bg-background"><UserCheck className="w-3 h-3 mr-1" /> Admin</Badge>}
                                     </p>
                                     <p className="text-xs text-muted-foreground">{formatDateTime(res.createdAt)}</p>
                                 </div>
                                 <p className="text-sm mt-1 whitespace-pre-wrap">{res.message}</p>
                                 <div className="flex flex-wrap gap-2 mt-2">
-                                    {res.mediaUrls.map(url => <MediaPreview key={url} url={url} />)}
+                                    {res.mediaUrls?.map(url => <MediaPreview key={url} url={url} />)}
                                 </div>
                             </div>
+                            {res.senderId === user?.uid && (
+                                <Avatar className="h-8 w-8">
+                                    <AvatarFallback>Y</AvatarFallback>
+                                </Avatar>
+                            )}
                         </div>
                     ))
                 ) : (
@@ -169,74 +180,81 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
             </div>
         </div>
 
-        {/* Actions (Admin only) */}
-        {isAdmin && onReply && onStatusChange && (
-            <div className="space-y-4">
-                 <Separator />
-                <div className="space-y-2">
-                    <div className="flex justify-between items-center">
-                        <h3 className="font-semibold text-sm">Your Reply</h3>
-                        <Button variant="outline" size="sm" onClick={handleSuggestReply} disabled={aiLoading}>
-                            {aiLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
-                            Suggest
-                        </Button>
-                    </div>
-                    <Textarea
-                        placeholder="Type your response here..."
-                        rows={5}
-                        value={reply}
-                        onChange={(e) => setReply(e.target.value)}
-                    />
-                     <div className="flex items-center justify-between gap-4">
-                        <div className="flex items-center gap-2">
-                            <Input id={`file-upload-${ticket.id}`} type="file" multiple className="hidden" onChange={(e) => setAttachments(e.target.files)} />
-                            <Button asChild variant="outline" size="sm">
-                                <label htmlFor={`file-upload-${ticket.id}`}>
-                                <Paperclip className="mr-2 h-4 w-4" /> Attach Files
-                                </label>
-                            </Button>
-                            {attachments && Array.from(attachments).map(file => (
-                               <Badge key={file.name} variant="secondary" className="flex items-center gap-1">
-                                    {file.type.startsWith('image/') && <ImageIcon className="h-3 w-3" />}
-                                    {file.type.startsWith('video/') && <Video className="h-3 w-3" />}
-                                    <span className="truncate max-w-[100px]">{file.name}</span>
-                                    <button onClick={() => setAttachments(null)}><X className="h-3 w-3" /></button>
-                                </Badge>
-                            ))}
+        {/* Reply and actions */}
+        <div className="space-y-4">
+            {canReply && (
+                <>
+                    <Separator />
+                    <div className="space-y-2">
+                        <div className="flex justify-between items-center">
+                            <h3 className="font-semibold text-sm">Your Reply</h3>
+                            {isAdmin && (
+                                <Button variant="outline" size="sm" onClick={handleSuggestReply} disabled={aiLoading}>
+                                    {aiLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
+                                    Suggest
+                                </Button>
+                            )}
                         </div>
-                        <Button onClick={handleSendReply} disabled={replyLoading || !reply.trim()} className="w-fit">
-                            {replyLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            Send Reply
-                        </Button>
+                        <Textarea
+                            placeholder="Type your response here..."
+                            rows={5}
+                            value={reply}
+                            onChange={(e) => setReply(e.target.value)}
+                        />
+                         <div className="flex items-center justify-between gap-4">
+                            <div className="flex items-center gap-2">
+                                <Input id={`file-upload-${ticket.id}`} type="file" multiple className="hidden" onChange={(e) => setAttachments(e.target.files)} />
+                                <Button asChild variant="outline" size="sm">
+                                    <label htmlFor={`file-upload-${ticket.id}`}>
+                                    <Paperclip className="mr-2 h-4 w-4" /> Attach Files
+                                    </label>
+                                </Button>
+                                {attachments && Array.from(attachments).map(file => (
+                                   <Badge key={file.name} variant="secondary" className="flex items-center gap-1">
+                                        {file.type.startsWith('image/') && <ImageIcon className="h-3 w-3" />}
+                                        {file.type.startsWith('video/') && <Video className="h-3 w-3" />}
+                                        <span className="truncate max-w-[100px]">{file.name}</span>
+                                        <button onClick={() => setAttachments(null)}><X className="h-3 w-3" /></button>
+                                    </Badge>
+                                ))}
+                            </div>
+                            <Button onClick={handleSendReply} disabled={replyLoading || !reply.trim()} className="w-fit">
+                                {replyLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                Send Reply
+                            </Button>
+                        </div>
                     </div>
-                </div>
-
-                <Separator />
-                
-                <div className="space-y-2">
-                    <h3 className="font-semibold text-sm">Ticket Status</h3>
-                    {statusLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : (
-                        <Select value={ticket.status} onValueChange={handleStatusChange}>
-                            <SelectTrigger className="w-full md:w-1/3">
-                                <SelectValue placeholder="Select status" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="Open">Open</SelectItem>
-                                <SelectItem value="In Progress">In Progress</SelectItem>
-                                <SelectItem value="Closed">Closed</SelectItem>
-                            </SelectContent>
-                        </Select>
-                    )}
-                </div>
-            </div>
-        )}
+                </>
+            )}
+            
+            {isAdmin && onStatusChange && (
+                <>
+                    <Separator />
+                    <div className="space-y-2">
+                        <h3 className="font-semibold text-sm">Ticket Status</h3>
+                        {statusLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : (
+                            <Select value={ticket.status} onValueChange={handleStatusChange}>
+                                <SelectTrigger className="w-full md:w-1/3">
+                                    <SelectValue placeholder="Select status" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="Open">Open</SelectItem>
+                                    <SelectItem value="In Progress">In Progress</SelectItem>
+                                    <SelectItem value="Closed">Closed</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        )}
+                    </div>
+                </>
+            )}
+        </div>
     </div>
   )
 }
 
 
 export function TicketAccordion({ tickets: initialTickets, onStatusChange, onReply }: TicketAccordionProps) {
-  const { userProfile } = useAuth();
+  const { user, userProfile } = useAuth();
   const isAdmin = userProfile?.role === 'Admin';
 
   if (initialTickets.length === 0) {

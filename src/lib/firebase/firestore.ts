@@ -329,7 +329,8 @@ export async function updateTicketStatus(ticketId: string, status: SupportTicket
 
 export async function addTicketResponse(
     ticketId: string, 
-    responseData: Omit<TicketResponse, 'createdAt' | 'mediaUrls'>,
+    responseData: Omit<TicketResponse, 'createdAt' | 'mediaUrls' | 'message'>,
+    message: string,
     files: FileList | null
 ) {
     const mediaUrls: string[] = [];
@@ -343,25 +344,50 @@ export async function addTicketResponse(
     await updateDoc(ticketRef, {
         responses: arrayUnion({
             ...responseData,
+            message,
             mediaUrls,
             createdAt: Timestamp.now()
         })
     });
     
-    // Notify the original ticket creator
     const ticketDoc = await getDoc(ticketRef);
-    if(ticketDoc.exists()) {
-        const ticketData = ticketDoc.data() as SupportTicket;
+    if(!ticketDoc.exists()) return;
+
+    const ticketData = ticketDoc.data() as SupportTicket;
+    const isFromAdmin = responseData.senderRole === 'Admin';
+    const batch = writeBatch(db);
+
+    if (isFromAdmin) {
+        // Notify the original ticket creator
         const notifRef = doc(collection(db, 'notifications'));
-        await addDoc(collection(db, 'notifications'), {
+        batch.set(notifRef, {
             recipientId: ticketData.userId,
             message: `You have a new reply on your ticket: "${ticketData.subject}"`,
-            link: `/${responseData.senderRole === 'Admin' ? 'shopper' : 'admin'}/support`, // Adjust link based on role
+            link: `/${ticketData.userRole?.toLowerCase()}/support`,
             read: false,
             createdAt: serverTimestamp(),
         });
+    } else {
+        // Notify all admins
+        const usersRef = collection(db, 'users');
+        const q = query(usersRef, where('role', '==', 'Admin'));
+        const adminSnapshot = await getDocs(q);
+        
+        if (!adminSnapshot.empty) {
+            adminSnapshot.forEach(adminDoc => {
+                const notifRef = doc(collection(db, 'notifications'));
+                batch.set(notifRef, {
+                    recipientId: adminDoc.id,
+                    message: `New reply from ${responseData.senderName} on ticket: "${ticketData.subject}"`,
+                    link: `/admin/support`,
+                    read: false,
+                    createdAt: serverTimestamp(),
+                });
+            });
+        }
     }
-
+    
+    await batch.commit();
 }
 
 

@@ -60,9 +60,9 @@ export type Ticket = {
 export type TicketResponse = {
     senderId: string;
     senderName: string;
-    senderRole?: 'Admin' | 'User';
+    senderRole?: 'Admin' | 'Shopper' | 'Agent';
     message: string;
-    createdAt: Timestamp;
+    createdAt: Timestamp | number;
     mediaUrls?: string[];
 }
 
@@ -75,6 +75,7 @@ export type SupportTicket = {
   createdAt: Timestamp | number;
   responses?: TicketResponse[];
   mediaUrls?: string[];
+  userRole?: 'Shopper' | 'Agent';
 }
 
 

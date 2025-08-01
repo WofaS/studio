@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { PlusCircle } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
-import { getTicketsForUser } from '@/lib/firebase/firestore';
+import { getTicketsForUser, addTicketResponse } from '@/lib/firebase/firestore';
 import type { SupportTicket } from '@/lib/types';
 import { TicketAccordion } from '@/components/ticket-table';
 import { NewTicketDialog } from '@/components/new-ticket-dialog';
@@ -20,7 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 
 export default function AgentSupportPage() {
-  const { user } = useAuth();
+  const { user, userProfile } = useAuth();
   const { toast } = useToast();
   
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -67,6 +67,31 @@ export default function AgentSupportPage() {
   const handleDialogSuccess = (newTicket: SupportTicket) => {
     // Realtime listener will handle the update. No need to optimistically add.
   };
+  
+  const handleReply = async (ticketId: string, replyText: string, files: FileList | null) => {
+    if (!user || !userProfile) {
+      toast({ variant: 'destructive', title: 'Not authenticated' });
+      return Promise.reject(new Error('User not authenticated'));
+    }
+    try {
+      await addTicketResponse(ticketId, {
+        senderId: user.uid,
+        senderName: user.displayName || 'User',
+        senderRole: userProfile.role,
+      }, replyText, files);
+      toast({ title: 'Reply sent!' });
+    } catch (error: any) {
+      console.error('Error sending reply:', error);
+      toast({
+        variant: 'destructive',
+        title: 'Error',
+        description: 'Could not send the reply.',
+      });
+      // Re-throw the error to ensure the calling component knows about it
+      throw error;
+    }
+  };
+
 
   const renderContent = () => {
     if (loading) {
@@ -87,7 +112,7 @@ export default function AgentSupportPage() {
       );
     }
     
-    return <TicketAccordion tickets={tickets} />;
+    return <TicketAccordion tickets={tickets} onReply={handleReply} />;
   }
 
   return (
