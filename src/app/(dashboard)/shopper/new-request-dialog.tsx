@@ -1,8 +1,8 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useForm, useFieldArray, useWatch } from 'react-hook-form';
+import { useState } from 'react';
+import { useForm, useFieldArray, useWatch, Control } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import {
@@ -29,8 +29,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/use-auth';
 import { createShoppingList } from '@/lib/firebase/firestore';
-import { Loader2, PlusCircle, Trash2, DollarSign } from 'lucide-react';
-import type { ShoppingList, ShoppingListItem } from '@/lib/types';
+import { Loader2, PlusCircle, Trash2 } from 'lucide-react';
+import type { ShoppingList } from '@/lib/types';
 import { Separator } from '@/components/ui/separator';
 
 const generateUniqueId = () => `id_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
@@ -55,13 +55,13 @@ type NewListDialogProps = {
   onSuccess: (newList: ShoppingList) => void;
 };
 
-function TotalBudget({ control }: { control: any }) {
+function TotalBudget({ control }: { control: Control<z.infer<typeof listSchema>> }) {
     const items = useWatch({
         control,
         name: 'items',
     });
 
-    const total = items.reduce((acc: number, item: any) => {
+    const total = (items || []).reduce((acc: number, item: any) => {
         const quantity = typeof item.quantity === 'number' ? item.quantity : 0;
         const price = typeof item.price === 'number' ? item.price : 0;
         return acc + (quantity * price);
@@ -181,9 +181,6 @@ export function NewListDialog({
             
             <div className="space-y-4 max-h-[40vh] overflow-y-auto pr-2">
                 {fields.map((field, index) => {
-                    const watchedItem = useWatch({ control: form.control, name: `items.${index}` });
-                    const itemTotal = (watchedItem.quantity || 0) * (watchedItem.price || 0);
-
                     return (
                         <div key={field.id} className="p-4 border rounded-lg space-y-4 relative bg-muted/50">
                             <div className="flex justify-between items-center">
@@ -254,9 +251,6 @@ export function NewListDialog({
                                     </FormItem>
                                 )}
                             />
-                            <div className="text-right font-semibold text-sm">
-                                Item Total: ${itemTotal.toFixed(2)}
-                            </div>
                         </div>
                     )
                 })}
