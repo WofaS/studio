@@ -18,6 +18,7 @@ import {
   sendPasswordResetEmail,
   GoogleAuthProvider,
   signInWithPopup,
+  UserCredential,
 } from 'firebase/auth';
 import { auth } from '@/lib/firebase/auth';
 import { db } from '@/lib/firebase/firestore';
@@ -37,8 +38,8 @@ interface AuthContextType {
   user: User | null;
   userProfile: UserProfile | null;
   loading: boolean;
-  login: (email: string, pass: string) => Promise<void>;
-  signup: (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone?: string) => Promise<any>;
+  login: (email: string, pass: string) => Promise<UserProfile>;
+  signup: (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone?: string) => Promise<UserCredential>;
   logout: () => Promise<any>;
   sendPasswordReset: (email: string) => Promise<any>;
   loginWithGoogle: () => Promise<UserProfile>;
@@ -90,6 +91,9 @@ const fetchUserProfile = async (user: User): Promise<UserProfile | null> => {
             // Let's create their profile now.
             await createUserProfileDocument(user, { role });
             const newSnapshot = await getDoc(userRef);
+            if (!newSnapshot.exists()) {
+                throw new Error("Failed to create and then fetch user profile.");
+            }
             const dbProfile = newSnapshot.data();
             return { ...dbProfile, role } as UserProfile;
         }
@@ -123,9 +127,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return () => unsubscribe();
   }, [handleAuthChange]);
 
-  const login = async (email: string, pass: string): Promise<void> => {
-    await signInWithEmailAndPassword(auth, email, pass);
-    // onAuthStateChanged will handle the state update
+  const login = async (email: string, pass: string): Promise<UserProfile> => {
+    const userCredential = await signInWithEmailAndPassword(auth, email, pass);
+    const profile = await fetchUserProfile(userCredential.user);
+    if (!profile) {
+      throw new Error("Could not fetch user profile after login.");
+    }
+    setUserProfile(profile); // Manually update state
+    setUser(userCredential.user);
+    return profile;
   };
 
   const signup = async (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone: string = '') => {

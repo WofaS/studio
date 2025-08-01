@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
-import { useAuth } from "@/hooks/use-auth";
+import { useAuth, UserProfile } from "@/hooks/use-auth";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -28,12 +28,16 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   
-  // This effect will run when the userProfile from the context is updated
-  // and will perform the redirect. It only runs when auth is no longer loading.
+  const handleRedirect = (role: UserProfile['role']) => {
+    const rolePath = `/${role.toLowerCase()}`;
+    router.push(rolePath);
+  }
+
+  // This effect handles the case where a user is already logged in
+  // and navigates to the login page.
   useEffect(() => {
     if (!authLoading && userProfile) {
-      const rolePath = `/${userProfile.role.toLowerCase()}`;
-      router.push(rolePath);
+      handleRedirect(userProfile.role);
     }
   }, [userProfile, authLoading, router]);
 
@@ -43,9 +47,8 @@ export default function LoginPage() {
     setLoading(true);
     setError('');
     try {
-      // The onAuthStateChanged listener in useAuth will handle setting the
-      // user profile and triggering the useEffect hook above for redirection.
-      await login(email, password);
+      const profile = await login(email, password);
+      handleRedirect(profile.role);
     } catch (err: any) {
       setError(err.message || 'Failed to login.');
       setLoading(false);
@@ -57,8 +60,8 @@ export default function LoginPage() {
     setGoogleLoading(true);
     setError('');
     try {
-        // The onAuthStateChanged listener will handle the redirection via the useEffect hook
-        await loginWithGoogle();
+        const profile = await loginWithGoogle();
+        handleRedirect(profile.role);
     } catch (err: any) {
         console.error("Google Login Error:", err);
         setError(err.message || 'Failed to login with Google.');
@@ -66,7 +69,17 @@ export default function LoginPage() {
     }
   }
 
+  // Show a spinner if any loading process is active.
   const showSpinner = loading || googleLoading || authLoading;
+
+  // Don't render the form if we are still checking auth state and might redirect.
+  if (authLoading) {
+    return (
+       <div className="flex items-center justify-center min-h-screen">
+          <Loader2 className="h-8 w-8 animate-spin" />
+       </div>
+    )
+  }
 
   return (
     <div className="flex items-center justify-center min-h-screen bg-background">
@@ -111,12 +124,12 @@ export default function LoginPage() {
               </Alert>
             )}
             <Button type="submit" className="w-full" disabled={showSpinner}>
-                {showSpinner && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {authLoading ? 'Authenticating...' : 'Login'}
+                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Login
             </Button>
             <Button variant="outline" className="w-full" type="button" onClick={handleGoogleLogin} disabled={showSpinner}>
-                 {showSpinner && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {authLoading ? 'Authenticating...' : 'Login with Google'}
+                 {googleLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Login with Google
             </Button>
           </form>
           <div className="mt-4 text-center text-sm">

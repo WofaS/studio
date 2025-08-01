@@ -132,7 +132,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       if (pathname.startsWith('/profile')) {
         return;
       }
-      // If user is not on their designated dashboard, redirect them.
+      // If user is not on a path for their designated dashboard, redirect them.
       if (!pathname.startsWith(rolePath)) {
         router.push(rolePath);
       }
