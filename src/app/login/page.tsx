@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
-import { useAuth, UserProfile } from "@/hooks/use-auth";
+import { useAuth } from "@/hooks/use-auth";
+import type { UserProfile } from "@/lib/types";
+
 
 import { Button } from "@/components/ui/button";
 import {
@@ -60,8 +62,8 @@ export default function LoginPage() {
     setGoogleLoading(true);
     setError('');
     try {
-        await loginWithGoogle();
-        // The useEffect above will handle the redirect once userProfile is set.
+        const profile = await loginWithGoogle();
+        handleRedirect(profile);
     } catch (err: any) {
         console.error("Google Login Error:", err);
         setError(err.message || 'Failed to login with Google.');
@@ -83,7 +85,7 @@ export default function LoginPage() {
 
   return (
     <div className="flex items-center justify-center min-h-screen bg-background">
-      <Card className="mx-auto max-w-sm">
+      <Card className="mx-auto max-w-sm w-full">
         <CardHeader className="text-center">
             <div className="mb-4 flex justify-center">
                 <DiBuyLogo />

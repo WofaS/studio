@@ -22,17 +22,8 @@ import {
 } from 'firebase/auth';
 import { auth } from '@/lib/firebase/auth';
 import { db } from '@/lib/firebase/firestore';
-import { doc, setDoc, getDoc } from 'firebase/firestore';
-
-// Define a type for our custom user data, including the role
-export interface UserProfile {
-  uid: string;
-  email: string | null;
-  displayName: string | null;
-  photoURL: string | null;
-  phone: string | null;
-  role: 'Shopper' | 'Agent' | 'Admin';
-}
+import { doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
+import type { UserProfile } from '@/lib/types';
 
 interface AuthContextType {
   user: User | null;
@@ -42,7 +33,7 @@ interface AuthContextType {
   signup: (email: string, pass: string, name: string, role: 'Shopper' | 'Agent', phone?: string) => Promise<UserCredential>;
   logout: () => Promise<any>;
   sendPasswordReset: (email: string) => Promise<any>;
-  loginWithGoogle: () => Promise<void>;
+  loginWithGoogle: () => Promise<UserProfile>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -53,15 +44,15 @@ const createUserProfileDocument = async (user: User, additionalData: Partial<Use
 
     const userRef = doc(db, 'users', user.uid);
     const { displayName, email, photoURL } = user;
-    const createdAt = new Date();
-
+    
     const dataToSet = {
         uid: user.uid,
         displayName,
         email,
         photoURL,
-        createdAt,
+        createdAt: serverTimestamp(),
         phone: '', // Default empty phone
+        verified: false, // Default to not verified
         ...additionalData,
     };
 
@@ -85,7 +76,7 @@ const fetchUserProfile = async (user: User): Promise<UserProfile | null> => {
         if (snapshot.exists()) {
             const dbProfile = snapshot.data();
             // Ensure the role from the token is merged with the DB profile
-            return { ...dbProfile, role } as UserProfile;
+            return { ...dbProfile, role, verified: dbProfile.verified ?? false } as UserProfile;
         } else {
             // This case might happen if a user was created in Auth but not Firestore.
             // Let's create their profile now.
@@ -95,7 +86,7 @@ const fetchUserProfile = async (user: User): Promise<UserProfile | null> => {
                 throw new Error("Failed to create and then fetch user profile.");
             }
             const dbProfile = newSnapshot.data();
-            return { ...dbProfile, role } as UserProfile;
+            return { ...dbProfile, role, verified: dbProfile.verified ?? false } as UserProfile;
         }
     } catch(error) {
         console.error("Error fetching user profile:", error);
@@ -143,7 +134,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const { user } = userCredential;
     await updateProfile(user, { displayName: name });
     
-    await createUserProfileDocument(user, { role, phone });
+    await createUserProfileDocument(user, { role, phone, verified: false });
     
     const response = await fetch('/api/set-role', {
       method: 'POST',
@@ -169,7 +160,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return sendPasswordResetEmail(auth, email);
   }
 
-  const loginWithGoogle = async (): Promise<void> => {
+  const loginWithGoogle = async (): Promise<UserProfile> => {
     auth.useDeviceLanguage();
     const provider = new GoogleAuthProvider();
     const userCredential = await signInWithPopup(auth, provider);
@@ -178,7 +169,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const snapshot = await getDoc(userRef);
 
     if (!snapshot.exists()) {
-        await createUserProfileDocument(user, { role: 'Shopper' });
+        await createUserProfileDocument(user, { role: 'Shopper', verified: false });
         await fetch('/api/set-role', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -195,6 +186,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     // Also update the context state immediately
     setUser(user);
     setUserProfile(profile);
+    return profile;
   }
 
   const value = {

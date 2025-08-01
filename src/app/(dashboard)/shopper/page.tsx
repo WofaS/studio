@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/card';
 import { ShoppingLists } from '@/components/shopping-lists';
 import { ChatInterface } from '@/components/chat-interface';
-import { PlusCircle } from 'lucide-react';
+import { PlusCircle, ShieldCheck, ShieldAlert } from 'lucide-react';
 import type { ShoppingList } from '@/lib/types';
 import { useAuth } from '@/hooks/use-auth';
 import { NewListDialog } from './new-request-dialog';
@@ -19,11 +19,41 @@ import { useState, useEffect } from 'react';
 import { deleteShoppingList, getShoppingListsForShopper } from '@/lib/firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+
+function VerificationStatus() {
+  const { userProfile } = useAuth();
+
+  if (!userProfile) return null;
+
+  if (userProfile.verified) {
+    return (
+      <Alert className="border-green-500 bg-green-50 dark:bg-green-900/30">
+        <ShieldCheck className="h-4 w-4 !text-green-500" />
+        <AlertTitle className="text-green-700 dark:text-green-300">Account Verified</AlertTitle>
+        <AlertDescription className="text-green-600 dark:text-green-400">
+          Your account has been verified by an admin. You have full access to the platform.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
+  return (
+    <Alert variant="destructive" className="bg-yellow-50 dark:bg-yellow-900/30 border-yellow-500 dark:border-yellow-600">
+      <ShieldAlert className="h-4 w-4 !text-yellow-500" />
+      <AlertTitle className="text-yellow-700 dark:text-yellow-300">Account Not Verified</AlertTitle>
+      <AlertDescription className="text-yellow-600 dark:text-yellow-400">
+        Please wait for an admin to verify your account. Some features may be limited.
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 
 export default function ShopperDashboard() {
-  const { user } = useAuth();
+  const { user, userProfile } = useAuth();
   const { toast } = useToast();
-  const shopperName = user?.displayName || 'Shopper';
+  const shopperName = userProfile?.displayName || 'Shopper';
   
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [listToEdit, setListToEdit] = useState<ShoppingList | null>(null);
@@ -36,23 +66,13 @@ export default function ShopperDashboard() {
     if (user) {
       setLoading(true);
       const unsubscribe = getShoppingListsForShopper(user.uid, (lists) => {
-        // Sort lists by creation date, newest first.
-        const sortedLists = lists.sort((a, b) => {
-            const dateA = a.createdAt ? (typeof a.createdAt === 'number' ? a.createdAt : a.createdAt.seconds) : 0;
-            const dateB = b.createdAt ? (typeof b.createdAt === 'number' ? b.createdAt : b.createdAt.seconds) : 0;
-            return dateB - dateA;
-        });
-        
-        setShoppingLists(sortedLists);
+        setShoppingLists(lists);
 
-        // This logic ensures an active chat is selected automatically
-        const currentActiveListStillExists = sortedLists.some(l => l.id === activeList?.id);
+        const currentActiveListStillExists = lists.some(l => l.id === activeList?.id);
         if (activeList && currentActiveListStillExists) {
-           // If the active list is still there, keep it, but update its data
-           setActiveList(sortedLists.find(l => l.id === activeList.id) || null);
+           setActiveList(lists.find(l => l.id === activeList.id) || null);
         } else {
-           // Otherwise, find the first available active list to show in the chat
-           const firstActive = sortedLists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled');
+           const firstActive = lists.find(l => l.status !== 'Pending' && l.status !== 'Cancelled');
            setActiveList(firstActive || null);
         }
 
@@ -72,20 +92,11 @@ export default function ShopperDashboard() {
     } else {
         setLoading(false);
     }
-  // We remove activeList from dependencies to avoid re-running this on every selection,
-  // letting the onSelectList handler manage changes.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, toast]);
+  }, [user, toast, activeList]);
 
 
   const handleDialogSuccess = (list: ShoppingList) => {
-    // Realtime listener will handle the update, but we can optimistically add it
-    const listExists = shoppingLists.some(l => l.id === list.id);
-    if (listExists) {
-      setShoppingLists(prevLists => prevLists.map(l => l.id === list.id ? list : l));
-    } else {
-      setShoppingLists(prevLists => [list, ...prevLists]);
-    }
+    // Realtime listener will handle the update.
   };
 
   const handleCreateNew = () => {
@@ -101,7 +112,6 @@ export default function ShopperDashboard() {
   const handleDelete = async (listId: string) => {
     try {
       await deleteShoppingList(listId);
-      // The real-time listener will update the list automatically.
       toast({
         title: 'List Deleted',
         description: 'Your shopping list has been successfully deleted.',
@@ -128,11 +138,14 @@ export default function ShopperDashboard() {
                 Ready to create a new shopping list?
               </CardDescription>
             </div>
-            <Button onClick={handleCreateNew} className="transform hover:scale-105 transition-transform">
+            <Button onClick={handleCreateNew} className="transform hover:scale-105 transition-transform" disabled={!userProfile?.verified}>
                 <PlusCircle className="mr-2" />
                 New List
             </Button>
           </CardHeader>
+          <CardContent>
+            <VerificationStatus />
+          </CardContent>
         </Card>
         
         <NewListDialog

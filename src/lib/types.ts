@@ -1,5 +1,6 @@
 
 
+import type { Timestamp } from "firebase/firestore";
 
 export type ShoppingListItem = {
   id: string;
@@ -19,15 +20,12 @@ export type ShoppingList = {
   agentName?: string;
   budget: number;
   status: 'Pending' | 'Assigned' | 'In Progress' | 'Completed' | 'Cancelled';
-  createdAt: {
-    seconds: number;
-    nanoseconds: number;
-  } | number;
+  createdAt: Timestamp | number;
 };
 
 // This can be used for the agent and admin transaction views later
 export type Transaction = {
-  id: string;
+  id:string;
   item: string;
   shopper: string;
   agent: string;
@@ -61,10 +59,7 @@ export type SupportTicket = {
   subject: string;
   message: string;
   status: 'Open' | 'In Progress' | 'Closed';
-  createdAt: {
-    seconds: number;
-    nanoseconds: number;
-  } | number;
+  createdAt: Timestamp | number;
 }
 
 
@@ -74,10 +69,17 @@ export type ChatMessage = {
     senderId: string;
     senderName: string;
     photoURL: string;
-    timestamp: {
-        seconds: number;
-        nanoseconds: number;
-    } | null;
+    timestamp: Timestamp | null;
 }
 
-export type { UserProfile } from '@/hooks/use-auth';
+// This is the source of truth for the User Profile shape.
+export interface UserProfile {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  photoURL: string | null;
+  phone: string | null;
+  role: 'Shopper' | 'Agent' | 'Admin';
+  verified: boolean;
+  createdAt: Timestamp;
+}

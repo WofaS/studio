@@ -1,6 +1,7 @@
+
 import { UserManagementTable } from './user-table';
 import { getUsers } from '@/lib/firebase/firestore';
-import type { UserProfile } from '@/hooks/use-auth';
+import type { UserProfile } from '@/lib/types';
 import {
   Card,
   CardContent,
@@ -22,7 +23,7 @@ export default function ManageUsersPage() {
       <CardHeader>
         <CardTitle>User Management</CardTitle>
         <CardDescription>
-          View and manage user roles across the platform.
+          View and manage user roles and verification status across the platform.
         </CardDescription>
       </CardHeader>
       <CardContent>

@@ -1,9 +1,10 @@
+
 'use client';
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { auth } from "@/lib/firebase/auth";
+import type { UserProfile } from "@/lib/types";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -33,20 +34,9 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
-   const handleLoginRedirect = (role: 'Admin' | 'Agent' | 'Shopper') => {
-    switch(role) {
-      case 'Admin':
-        router.push('/admin');
-        break;
-      case 'Agent':
-        router.push('/agent');
-        break;
-      case 'Shopper':
-        router.push('/shopper');
-        break;
-      default:
-        router.push('/shopper');
-    }
+   const handleLoginRedirect = (role: UserProfile['role']) => {
+    const rolePath = `/${role.toLowerCase()}`;
+    router.push(rolePath);
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -58,7 +48,6 @@ export default function SignupPage() {
       handleLoginRedirect(role);
     } catch (err: any) {
       setError(err.message || 'Failed to signup.');
-    } finally {
       setLoading(false);
     }
   }
@@ -67,20 +56,18 @@ export default function SignupPage() {
     setGoogleLoading(true);
     setError('');
     try {
-        auth.useDeviceLanguage();
         const userProfile = await loginWithGoogle();
         handleLoginRedirect(userProfile.role);
     } catch (err: any) {
         console.error("Google Login Error:", err);
         setError(err.message || 'Failed to login with Google.');
-    } finally {
         setGoogleLoading(false);
     }
   }
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-background">
-      <Card className="mx-auto max-w-sm">
+    <div className="flex items-center justify-center min-h-screen bg-background py-12">
+      <Card className="mx-auto max-w-sm w-full">
         <CardHeader className="text-center">
             <div className="mb-4 flex justify-center">
                 <DiBuyLogo />
