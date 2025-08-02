@@ -249,24 +249,9 @@ function StatusSelector({ list, onStatusUpdate }: { list: ShoppingList, onStatus
 }
 
 function ShopperActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (list: ShoppingList) => void}) {
-    const [loading, setLoading] = useState<null | 'dispute'>(null);
-    const { toast } = useToast();
     const [dialogOpen, setDialogOpen] = useState(false);
     const [dialogType, setDialogType] = useState<'budget' | 'commission'>('budget');
     const { totalCommission, agentCut, adminCut } = calculateCommission(list.budget, list.commissionRate);
-
-    const handleDispute = async () => {
-        setLoading('dispute');
-        try {
-            await raiseDispute(list.id);
-            onUpdate({...list, disputeOpen: true});
-            toast({ title: 'Dispute Raised', description: 'An admin will review this case shortly.' });
-        } catch (error: any) {
-             toast({ variant: 'destructive', title: 'Action Failed', description: error.message });
-        } finally {
-            setLoading(null);
-        }
-    };
 
     const openPaymentDialog = (type: 'budget' | 'commission') => {
         setDialogType(type);
@@ -278,8 +263,6 @@ function ShopperActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (lis
         onUpdate({ ...list, [paymentKey]: { ...(list as any)[paymentKey], paid: true } });
     }
     
-    const canRaiseDispute = ['Assigned', 'In Progress', 'Completed', 'Cancelled'].includes(list.status) && !list.disputeOpen;
-
     if (list.disputeOpen) {
         return <Badge variant="outline" className="text-orange-600 border-orange-500">Dispute Active</Badge>
     }
@@ -433,7 +416,7 @@ function DisputeButton({ list, onUpdate }: { list: ShoppingList, onUpdate: (list
         } catch (error: any) {
              toast({ variant: 'destructive', title: 'Action Failed', description: error.message });
         } finally {
-            setLoading(false);
+            setLoading(null);
         }
     };
 
@@ -533,7 +516,7 @@ export function ShoppingLists({
                                 {isAgentView ? (
                                     <>
                                      <AgentActions list={list} onUpdate={handleListUpdate} />
-                                     <StatusSelector list={list} onStatusUpdate={onStatusUpdate!} />
+                                     {onStatusUpdate && <StatusSelector list={list} onStatusUpdate={onStatusUpdate} />}
                                     </>
                                 ) : (
                                     <ShopperActions list={list} onUpdate={handleListUpdate} />

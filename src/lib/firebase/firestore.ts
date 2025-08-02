@@ -55,14 +55,14 @@ export async function updateShoppingListStatus(listId: string, status: ShoppingL
     const listRef = doc(db, 'lists', listId);
     const listSnap = await getDoc(listRef);
     if (!listSnap.exists()) {
-        console.error(`List with id ${listId} does not exist.`);
-        return;
+        throw new Error(`List with id ${listId} does not exist.`);
     }
     const listData = listSnap.data() as ShoppingList;
 
     const updateData: Partial<ShoppingList> = { status };
 
-    if (status === 'Cancelled' && listData.budgetPayment?.paid && !listData.commissionPayment?.paid) {
+    // If an agent cancels a job AFTER the shopper has paid the budget, automatically open a dispute
+    if (status === 'Cancelled' && listData.budgetPayment?.paid) {
         updateData.disputeOpen = true;
     }
 
