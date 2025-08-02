@@ -3,7 +3,7 @@
 import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp, arrayUnion, runTransaction, getDoc, writeBatch } from "firebase/firestore";
 import { app } from "./config";
 import type { ShoppingList, SupportTicket, ChatMessage, UserProfile, TicketResponse, Notification } from "@/lib/types";
-import { uploadFile } from "./storage";
+import { uploadFileWithProgress } from "./storage";
 
 const db = getFirestore(app);
 
@@ -188,8 +188,13 @@ export async function requestPayment(listId: string, type: 'budget' | 'commissio
     await updateDoc(listRef, { [key]: true });
 }
 
-export async function submitPaymentProof(listId: string, type: 'budget' | 'commission', proofImage: File) {
-    const proofUrl = await uploadFile(proofImage, `paymentProofs/${listId}`);
+export async function submitPaymentProof(
+    listId: string, 
+    type: 'budget' | 'commission', 
+    proofImage: File,
+    onProgress: (progress: number) => void
+) {
+    const proofUrl = await uploadFileWithProgress(proofImage, `paymentProofs/${listId}`, onProgress);
     const listRef = doc(db, 'lists', listId);
     const budgetKey = 'budgetPayment.paid';
     const proofKey = 'budgetPayment.proofUrl';
@@ -262,7 +267,8 @@ export function getDisputedLists(
 export async function createSupportTicket(ticketData: Omit<SupportTicket, 'id' | 'createdAt' | 'responses' | 'mediaUrls'>, files: FileList | null) {
     const mediaUrls: string[] = [];
     if (files && files.length > 0) {
-       const uploadPromises = Array.from(files).map(file => uploadFile(file, `tickets/${ticketData.userId}`));
+       // Note: We don't have progress tracking here for simplicity, but it could be added.
+       const uploadPromises = Array.from(files).map(file => uploadFileWithProgress(file, `tickets/${ticketData.userId}`, () => {}));
        await Promise.all(uploadPromises).then(urls => mediaUrls.push(...urls));
     }
 
@@ -360,7 +366,8 @@ export async function addTicketResponse(
 ) {
     const mediaUrls: string[] = [];
      if (files && files.length > 0) {
-       const uploadPromises = Array.from(files).map(file => uploadFile(file, `tickets/${ticketId}`));
+       // Note: We don't have progress tracking here for simplicity, but it could be added.
+       const uploadPromises = Array.from(files).map(file => uploadFileWithProgress(file, `tickets/${ticketId}`, () => {}));
        await Promise.all(uploadPromises).then(urls => mediaUrls.push(...urls));
     }
 

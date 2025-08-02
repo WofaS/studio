@@ -28,8 +28,9 @@ import { useToast } from '@/hooks/use-toast';
 import { Loader2 } from 'lucide-react';
 import type { ShoppingList } from '@/lib/types';
 import { submitPaymentProof } from '@/lib/firebase/firestore';
-import { Badge } from './ui/badge';
 import Image from 'next/image';
+import { Progress } from './ui/progress';
+
 
 const paymentSchema = z.object({
   proof: z.instanceof(FileList).refine(files => files.length > 0, 'Proof of payment is required.'),
@@ -53,6 +54,8 @@ export function PaymentDialog({
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+
 
   const form = useForm<z.infer<typeof paymentSchema>>({
     resolver: zodResolver(paymentSchema),
@@ -74,9 +77,12 @@ export function PaymentDialog({
 
   const onSubmit = async (values: z.infer<typeof paymentSchema>) => {
     setLoading(true);
+    setUploadProgress(0);
     try {
       const file = values.proof[0];
-      await submitPaymentProof(list.id, type, file);
+      await submitPaymentProof(list.id, type, file, (progress) => {
+        setUploadProgress(progress);
+      });
 
       toast({
         title: 'Payment Submitted!',
@@ -95,6 +101,7 @@ export function PaymentDialog({
       });
     } finally {
       setLoading(false);
+      setUploadProgress(null);
     }
   };
 
@@ -118,6 +125,7 @@ export function PaymentDialog({
                       type="file"
                       accept="image/*"
                       onChange={handleFileChange}
+                      disabled={loading}
                     />
                   </FormControl>
                   <FormMessage />
@@ -131,9 +139,16 @@ export function PaymentDialog({
               </div>
             )}
 
+            {uploadProgress !== null && (
+                 <div className="space-y-1">
+                    <Progress value={uploadProgress} />
+                    <p className="text-xs text-muted-foreground text-center">{uploadProgress.toFixed(0)}% uploaded</p>
+                </div>
+            )}
+
             <DialogFooter>
               <DialogClose asChild>
-                <Button type="button" variant="outline">
+                <Button type="button" variant="outline" disabled={loading}>
                   Cancel
                 </Button>
               </DialogClose>
