@@ -59,8 +59,7 @@ export function CommissionChart({ data }: { data: { month: string; total: number
 // List Status Chart
 export function ListStatusChart({ data }: { data: { status: string; count: number, fill: string }[] }) {
    const chartConfig = data.reduce((acc, { status, fill }) => {
-        const colorKey = status.toLowerCase().replace(/\s+/g, '');
-        acc[colorKey] = { label: status, color: fill };
+        acc[status] = { label: status, color: fill };
         return acc;
     }, {} as ChartConfig);
 
