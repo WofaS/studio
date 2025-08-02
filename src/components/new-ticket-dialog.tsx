@@ -126,6 +126,15 @@ export function NewTicketDialog({
       setLoading(false);
     }
   };
+  
+  const handleRemoveAttachment = (fileName: string) => {
+    if (!attachments) return;
+    const newAttachments = Array.from(attachments).filter(file => file.name !== fileName);
+    const dataTransfer = new DataTransfer();
+    newAttachments.forEach(file => dataTransfer.items.add(file));
+    setAttachments(dataTransfer.files.length > 0 ? dataTransfer.files : null);
+  }
+
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -234,7 +243,7 @@ export function NewTicketDialog({
                                <Badge key={file.name} variant="secondary" className="flex items-center gap-1">
                                     {file.type.startsWith('image/') && <ImageIcon className="h-3 w-3" />}
                                     <span className="truncate max-w-[100px]">{file.name}</span>
-                                    <button onClick={() => setAttachments(null)}><X className="h-3 w-3" /></button>
+                                    <button type="button" onClick={() => handleRemoveAttachment(file.name)}><X className="h-3 w-3" /></button>
                                 </Badge>
                             ))}
                         </div>
