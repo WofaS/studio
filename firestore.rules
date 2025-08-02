@@ -3,66 +3,54 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
+  
+    // =================================
     // Helper Functions
+    // =================================
     function isAuth() {
       return request.auth != null;
     }
-
+    
     function isAdmin() {
-      return isAuth() && request.auth.token.role == 'Admin';
+      return isAuth() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
     }
 
-    function isOwner(userId) {
-      return isAuth() && request.auth.uid == userId;
-    }
-
-    function isAgent() {
-        return isAuth() && request.auth.token.role == 'Agent';
-    }
-
-    // USER PROFILES
+    // =================================
+    // Collections
+    // =================================
     match /users/{userId} {
-      allow read, update: if isOwner(userId) || isAdmin();
-      allow create: if isAuth(); // Allow creation during signup
-    }
-
-    // SHOPPING LISTS
-    match /lists/{listId} {
-      allow read: if isOwner(resource.data.shopperId) || isOwner(resource.data.agentId) || isAdmin();
-      
-      allow create: if isOwner(request.resource.data.shopperId);
-
-      allow update: if (isAdmin()) ||
-                     (isOwner(resource.data.shopperId) && resource.data.status == 'Pending') ||
-                     (isAgent() && resource.data.status == 'Pending') || // Agent accepting a job
-                     (isOwner(resource.data.agentId)); // Assigned agent updating status
-
-      allow delete: if isOwner(resource.data.shopperId) && resource.data.status == 'Pending';
-    }
-
-    // SUPPORT TICKETS
-    match /tickets/{ticketId} {
-      allow read, update: if isOwner(resource.data.userId) || isAdmin();
+      allow read, update: if isAuth() && (request.auth.uid == userId || isAdmin());
       allow create: if isAuth();
     }
 
-    // CHAT MESSAGES
-    match /chats/{listId}/messages/{messageId} {
-      // Get the corresponding shopping list
-      let list = get(/databases/$(database)/documents/lists/$(listId)).data;
-
-      // Allow read/write if user is the shopper, the assigned agent, or an admin
-      allow read, write: if (isOwner(list.shopperId)) || 
-                           (isOwner(list.agentId)) || 
-                           (isAdmin());
+    match /lists/{listId} {
+      allow read: if isAuth() && (resource.data.shopperId == request.auth.uid || resource.data.agentId == request.auth.uid || isAdmin());
+      allow create: if isAuth();
+      allow update: if isAuth() && (
+        isAdmin() ||
+        (resource.data.shopperId == request.auth.uid && resource.data.status == 'Pending') ||
+        (resource.data.agentId == request.auth.uid) ||
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Agent' && resource.data.status == 'Pending')
+      );
+      allow delete: if isAuth() && (isAdmin() || (resource.data.shopperId == request.auth.uid && resource.data.status == 'Pending'));
     }
 
-    // NOTIFICATIONS
+    match /chats/{listId}/messages/{messageId} {
+      allow read, create: if isAuth() && (
+        isAdmin() ||
+        get(/databases/$(database)/documents/lists/$(listId)).data.shopperId == request.auth.uid ||
+        get(/databases/$(database)/documents/lists/$(listId)).data.agentId == request.auth.uid
+      );
+    }
+    
+    match /tickets/{ticketId} {
+      allow read, update: if isAuth() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isAuth();
+    }
+    
     match /notifications/{notificationId} {
-        allow read, update: if isOwner(resource.data.recipientId) || isAdmin();
-        // Create is handled by backend functions/triggers, but can be locked down
-        allow create: if isAuth(); // Allow any authenticated user/service to create notifications.
+      allow read, update: if isAuth() && resource.data.recipientId == request.auth.uid;
+      allow create: if isAuth(); // Server-side logic should prevent users from creating notifications for others
     }
   }
 }
