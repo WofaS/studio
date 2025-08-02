@@ -60,6 +60,12 @@ const config: Config = {
           '3': 'hsl(var(--chart-3))',
           '4': 'hsl(var(--chart-4))',
           '5': 'hsl(var(--chart-5))',
+          pending: 'hsl(var(--chart-pending))',
+          assigned: 'hsl(var(--chart-assigned))',
+          inprogress: 'hsl(var(--chart-inprogress))',
+          completed: 'hsl(var(--chart-completed))',
+          cancelled: 'hsl(var(--chart-cancelled))',
+          disputed: 'hsl(var(--chart-disputed))',
         },
         sidebar: {
           DEFAULT: 'hsl(var(--sidebar-background))',

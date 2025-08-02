@@ -131,11 +131,14 @@ async function AnalyticsCharts() {
         return acc;
     }, {} as Record<string, number>);
 
-    const listStatusData = Object.entries(statusCounts).map(([status, count]) => ({
-        status,
-        count,
-        fill: `var(--color-${status.toLowerCase().replace(' ', '')})`
-    }));
+    const listStatusData = Object.entries(statusCounts).map(([status, count]) => {
+        const statusKey = status.toLowerCase().replace(/\s+/g, '');
+        return {
+            status,
+            count,
+            fill: `hsl(var(--chart-${statusKey}))`
+        };
+    });
 
     // Process data for TopAgentsChart
     const topAgentsData = users

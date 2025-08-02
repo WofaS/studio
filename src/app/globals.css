@@ -33,6 +33,13 @@
     --ring: 217 91% 60%;
 
     --radius: 0.5rem;
+    
+    --chart-pending: 48 96% 61%; /* yellow-500 */
+    --chart-assigned: 262 82% 68%; /* violet-500 */
+    --chart-inprogress: 217 91% 60%; /* blue-500 */
+    --chart-completed: 142 71% 45%; /* green-600 */
+    --chart-cancelled: 0 72% 51%; /* red-600 */
+    --chart-disputed: 24 95% 53%; /* orange-600 */
   }
 
   .dark {
@@ -63,6 +70,13 @@
     --border: 217 33% 17%;
     --input: 217 33% 17%;
     --ring: 217.2 91.2% 59.8%;
+
+    --chart-pending: 48 96% 61%;
+    --chart-assigned: 262 82% 68%;
+    --chart-inprogress: 217.2 91.2% 59.8%;
+    --chart-completed: 142 71% 45%;
+    --chart-cancelled: 0 72% 51%;
+    --chart-disputed: 24 95% 53%;
   }
 }
 

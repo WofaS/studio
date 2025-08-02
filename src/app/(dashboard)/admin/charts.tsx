@@ -1,7 +1,7 @@
 
 'use client';
 
-import { Bar, BarChart, CartesianGrid, LabelList, Pie, PieChart, ResponsiveContainer, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, LabelList, Pie, PieChart, ResponsiveContainer, XAxis, YAxis, Legend } from 'recharts';
 import {
   ChartContainer,
   ChartTooltip,
@@ -59,12 +59,13 @@ export function CommissionChart({ data }: { data: { month: string; total: number
 // List Status Chart
 export function ListStatusChart({ data }: { data: { status: string; count: number, fill: string }[] }) {
    const chartConfig = data.reduce((acc, { status, fill }) => {
-        acc[status] = { label: status, color: fill.replace('var(', '').replace(')', '') };
+        const colorKey = status.toLowerCase().replace(/\s+/g, '');
+        acc[colorKey] = { label: status, color: fill };
         return acc;
     }, {} as ChartConfig);
 
   return (
-    <div className="h-[250px] w-full">
+    <div className="h-[250px] w-full flex flex-col">
       <ChartContainer
         config={chartConfig}
         className="mx-auto aspect-square h-full"
@@ -96,12 +97,16 @@ export function ListStatusChart({ data }: { data: { status: string; count: numbe
                   fill="hsl(var(--foreground))"
                   className="text-sm font-semibold"
                 >
-                  {payload.status} ({payload.count})
+                  {payload.count}
                 </text>
               )
             }}
           >
           </Pie>
+           <ChartLegend
+              content={<ChartLegendContent nameKey="status" />}
+              className="-translate-y-[20px]"
+            />
         </PieChart>
       </ChartContainer>
     </div>
