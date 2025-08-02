@@ -35,6 +35,7 @@ import type { SupportTicket } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Input } from './ui/input';
 import { Badge } from './ui/badge';
+import { Progress } from './ui/progress';
 
 const ticketSchema = z.object({
   subject: z.string().min(5, 'Subject must be at least 5 characters.'),
@@ -68,6 +69,7 @@ export function NewTicketDialog({
   const [loading, setLoading] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [attachments, setAttachments] = useState<FileList | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
 
   const form = useForm<z.infer<typeof ticketSchema>>({
@@ -88,6 +90,7 @@ export function NewTicketDialog({
       return;
     }
     setLoading(true);
+    setUploadProgress(null);
 
     try {
         const newTicketData = {
@@ -96,7 +99,11 @@ export function NewTicketDialog({
             status: 'Open' as const,
         };
         
-        const newTicketId = await createSupportTicket(newTicketData, attachments);
+        const newTicketId = await createSupportTicket(newTicketData, attachments, (progress) => {
+            if (attachments && attachments.length > 0) {
+                setUploadProgress(progress);
+            }
+        });
 
         const createdTicket: SupportTicket = {
             ...newTicketData,
@@ -123,6 +130,7 @@ export function NewTicketDialog({
       });
     } finally {
       setLoading(false);
+      setUploadProgress(null);
     }
   };
   
@@ -248,6 +256,14 @@ export function NewTicketDialog({
                         </div>
                     )}
                 </FormItem>
+
+                 {uploadProgress !== null && (
+                    <div className="space-y-1">
+                        <Progress value={uploadProgress} />
+                        <p className="text-xs text-muted-foreground text-center">{uploadProgress.toFixed(0)}% uploaded</p>
+                    </div>
+                )}
+
 
                 <DialogFooter>
                     <DialogClose asChild>

@@ -16,6 +16,7 @@ import { useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { suggestReply } from '@/ai/flows/suggest-reply-flow';
 import { Input } from './ui/input';
+import { Progress } from './ui/progress';
 
 type TicketWithUserData = SupportTicket & {
     userName?: string;
@@ -26,7 +27,7 @@ type TicketWithUserData = SupportTicket & {
 type TicketAccordionProps = {
   tickets: TicketWithUserData[];
   onStatusChange?: (ticketId: string, newStatus: SupportTicket['status']) => void;
-  onReply?: (ticketId: string, replyText: string, files: FileList | null) => Promise<void>;
+  onReply?: (ticketId: string, replyText: string, files: FileList | null, onProgress: (progress: number) => void) => Promise<void>;
 };
 
 function formatDate(timestamp: any) {
@@ -67,6 +68,8 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
   const { toast } = useToast();
   const [reply, setReply] = useState('');
   const [attachments, setAttachments] = useState<FileList | null>(null);
+  const [previews, setPreviews] = useState<string[]>([]);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [replyLoading, setReplyLoading] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [statusLoading, setStatusLoading] = useState(false);
@@ -99,23 +102,44 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
   const handleSendReply = async () => {
     if (!reply.trim() || !onReply) return;
     setReplyLoading(true);
+    setUploadProgress(null);
     try {
-        await onReply(ticket.id, reply, attachments);
+        await onReply(ticket.id, reply, attachments, (progress) => {
+            if(attachments && attachments.length > 0) {
+                setUploadProgress(progress);
+            }
+        });
         setReply('');
         setAttachments(null);
+        setPreviews([]);
     } catch (error) {
         // Error toast is handled in the parent component
     } finally {
         setReplyLoading(false);
+        setUploadProgress(null);
     }
   };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    setAttachments(files);
+    if(files) {
+        const filePreviews = Array.from(files).map(file => URL.createObjectURL(file));
+        setPreviews(filePreviews);
+    } else {
+        setPreviews([]);
+    }
+  }
   
-  const handleRemoveAttachment = (fileName: string) => {
+  const handleRemoveAttachment = (indexToRemove: number) => {
     if (!attachments) return;
-    const newAttachments = Array.from(attachments).filter(file => file.name !== fileName);
+    const newAttachments = Array.from(attachments).filter((_, index) => index !== indexToRemove);
+    const newPreviews = previews.filter((_, index) => index !== indexToRemove);
+
     const dataTransfer = new DataTransfer();
     newAttachments.forEach(file => dataTransfer.items.add(file));
     setAttachments(dataTransfer.files.length > 0 ? dataTransfer.files : null);
+    setPreviews(newPreviews);
   }
 
   const handleStatusChange = async (newStatus: SupportTicket['status']) => {
@@ -210,22 +234,37 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
                             value={reply}
                             onChange={(e) => setReply(e.target.value)}
                         />
-                         <div className="flex items-center justify-between gap-4">
-                            <div className="flex items-center gap-2">
-                                <Input id={`file-upload-${ticket.id}`} type="file" multiple accept="image/*" className="hidden" onChange={(e) => setAttachments(e.target.files)} />
-                                <Button asChild variant="outline" size="sm">
-                                    <label htmlFor={`file-upload-${ticket.id}`}>
-                                    <Paperclip className="mr-2 h-4 w-4" /> Attach Images
-                                    </label>
-                                </Button>
-                                {attachments && Array.from(attachments).map(file => (
-                                   <Badge key={file.name} variant="secondary" className="flex items-center gap-1">
-                                        {file.type.startsWith('image/') && <ImageIcon className="h-3 w-3" />}
-                                        <span className="truncate max-w-[100px]">{file.name}</span>
-                                        <button type="button" onClick={() => handleRemoveAttachment(file.name)}><X className="h-3 w-3" /></button>
-                                    </Badge>
-                                ))}
+                        <div className="space-y-2">
+                            <Input id={`file-upload-${ticket.id}`} type="file" multiple accept="image/*" className="sr-only" onChange={handleFileChange} />
+                            <Button asChild variant="outline" size="sm">
+                                <label htmlFor={`file-upload-${ticket.id}`}>
+                                <Paperclip className="mr-2 h-4 w-4" /> Attach Images
+                                </label>
+                            </Button>
+                            {previews.length > 0 && (
+                                <div className="flex flex-wrap gap-2 mt-2">
+                                   {previews.map((previewUrl, index) => (
+                                       <div key={index} className="relative">
+                                            <img src={previewUrl} alt={`preview ${index}`} className="h-20 w-20 object-cover rounded-md" />
+                                            <button 
+                                                type="button" 
+                                                onClick={() => handleRemoveAttachment(index)}
+                                                className="absolute -top-1 -right-1 bg-destructive text-destructive-foreground rounded-full p-0.5"
+                                            >
+                                                <X className="h-3 w-3" />
+                                            </button>
+                                       </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                        {uploadProgress !== null && (
+                            <div className="space-y-1">
+                                <Progress value={uploadProgress} />
+                                <p className="text-xs text-muted-foreground text-center">{uploadProgress.toFixed(0)}% uploaded</p>
                             </div>
+                        )}
+                         <div className="flex justify-end">
                             <Button onClick={handleSendReply} disabled={replyLoading || !reply.trim()} className="w-fit">
                                 {replyLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                                 Send Reply

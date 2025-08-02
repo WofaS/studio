@@ -86,7 +86,7 @@ export default function ManageTicketsPage() {
     }, [toast, loading]);
 
 
-  const handleReply = async (ticketId: string, replyText: string, files: FileList | null) => {
+  const handleReply = async (ticketId: string, replyText: string, files: FileList | null, onProgress: (progress: number) => void) => {
     if (!user || !userProfile) {
       toast({ variant: 'destructive', title: 'Not authenticated' });
       return Promise.reject(new Error('User not authenticated'));
@@ -100,7 +100,8 @@ export default function ManageTicketsPage() {
             senderRole: userProfile.role,
         },
         replyText,
-        files
+        files,
+        onProgress
       );
       toast({ title: 'Reply sent!' });
     } catch (error: any) {

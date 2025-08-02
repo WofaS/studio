@@ -68,7 +68,7 @@ export default function AgentSupportPage() {
     // Realtime listener will handle the update. No need to optimistically add.
   };
   
-  const handleReply = async (ticketId: string, replyText: string, files: FileList | null) => {
+  const handleReply = async (ticketId: string, replyText: string, files: FileList | null, onProgress: (progress: number) => void) => {
     if (!user || !userProfile) {
       toast({ variant: 'destructive', title: 'Not authenticated' });
       return Promise.reject(new Error('User not authenticated'));
@@ -78,7 +78,7 @@ export default function AgentSupportPage() {
         senderId: user.uid,
         senderName: user.displayName || 'User',
         senderRole: userProfile.role,
-      }, replyText, files);
+      }, replyText, files, onProgress);
       toast({ title: 'Reply sent!' });
     } catch (error: any) {
       console.error('Error sending reply:', error);

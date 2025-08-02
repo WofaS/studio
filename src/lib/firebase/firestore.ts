@@ -457,11 +457,27 @@ export async function sendDisputeMessage(listId: string, messageData: Omit<Dispu
 
 // ===== SUPPORT TICKET FUNCTIONS =====
 
-export async function createSupportTicket(ticketData: Omit<SupportTicket, 'id' | 'createdAt' | 'responses' | 'mediaUrls'>, files: FileList | null) {
+export async function createSupportTicket(ticketData: Omit<SupportTicket, 'id' | 'createdAt' | 'responses' | 'mediaUrls'>, files: FileList | null, onProgress: (progress: number) => void) {
     const mediaUrls: string[] = [];
     if (files && files.length > 0) {
-       const uploadPromises = Array.from(files).map(file => uploadFileWithProgress(file, `tickets/${ticketData.userId}`, () => {}));
-       await Promise.all(uploadPromises).then(urls => mediaUrls.push(...urls));
+       let totalProgress = 0;
+       const fileProgress: { [key: string]: number } = {};
+
+       const updateOverallProgress = () => {
+           const progresses = Object.values(fileProgress);
+           totalProgress = progresses.reduce((acc, p) => acc + p, 0) / progresses.length;
+           onProgress(totalProgress);
+       };
+
+       const uploadPromises = Array.from(files).map(file => {
+           fileProgress[file.name] = 0;
+           return uploadFileWithProgress(file, `tickets/${ticketData.userId}`, (progress) => {
+               fileProgress[file.name] = progress;
+               updateOverallProgress();
+           });
+       });
+       const urls = await Promise.all(uploadPromises);
+       mediaUrls.push(...urls);
     }
 
     const ticketsCol = collection(db, 'tickets');
@@ -551,12 +567,29 @@ export async function addTicketResponse(
     ticketId: string, 
     responseData: Omit<TicketResponse, 'createdAt' | 'mediaUrls' | 'message'>,
     message: string,
-    files: FileList | null
+    files: FileList | null,
+    onProgress: (progress: number) => void
 ) {
     const mediaUrls: string[] = [];
      if (files && files.length > 0) {
-       const uploadPromises = Array.from(files).map(file => uploadFileWithProgress(file, `tickets/${ticketId}`, () => {}));
-       await Promise.all(uploadPromises).then(urls => mediaUrls.push(...urls));
+       let totalProgress = 0;
+       const fileProgress: { [key: string]: number } = {};
+
+       const updateOverallProgress = () => {
+           const progresses = Object.values(fileProgress);
+           totalProgress = progresses.reduce((acc, p) => acc + p, 0) / progresses.length;
+           onProgress(totalProgress);
+       };
+
+       const uploadPromises = Array.from(files).map(file => {
+           fileProgress[file.name] = 0;
+           return uploadFileWithProgress(file, `tickets/${ticketId}`, (progress) => {
+               fileProgress[file.name] = progress;
+               updateOverallProgress();
+           });
+       });
+       const urls = await Promise.all(uploadPromises);
+       mediaUrls.push(...urls);
     }
 
     const ticketRef = doc(db, 'tickets', ticketId);
