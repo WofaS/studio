@@ -2,7 +2,7 @@
 
 import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp, arrayUnion, runTransaction, getDoc, writeBatch } from "firebase/firestore";
 import { app } from "./config";
-import type { ShoppingList, SupportTicket, ChatMessage, UserProfile, TicketResponse, Notification, AgentPaymentDetails, ShopperPaymentProof } from "@/lib/types";
+import type { ShoppingList, SupportTicket, ChatMessage, UserProfile, TicketResponse, Notification, AgentPaymentDetails, ShopperPaymentProof, DisputeMessage } from "@/lib/types";
 import { uploadFileWithProgress } from "./storage";
 
 const db = getFirestore(app);
@@ -30,14 +30,14 @@ export async function updateUserVerification(uid: string, isVerified: boolean) {
 
 
 // ===== SHOPPING LIST FUNCTIONS =====
-export async function createShoppingList(listData: Omit<ShoppingList, 'id' | 'createdAt' | 'commissionRate' | 'budgetPaid' | 'commissionPaid' | 'disputeOpen'>) {
+export async function createShoppingList(listData: Omit<ShoppingList, 'id' | 'createdAt' | 'commissionRate' | 'budgetPaid' | 'commissionPaid' | 'disputeOpen' | 'dispute'>) {
     const listsCol = collection(db, 'lists');
     const docRef = await addDoc(listsCol, {
         ...listData,
         commissionRate: 25, // Set commission to 25%
         budgetPayment: { requested: false, paid: false, confirmed: false },
         commissionPayment: { requested: false, paid: false, confirmed: false },
-        disputeOpen: false,
+        disputeOpen: false, // For legacy queries
         createdAt: serverTimestamp(),
         // Legacy fields for safety
         budgetPaid: false, 
@@ -59,11 +59,22 @@ export async function updateShoppingListStatus(listId: string, status: ShoppingL
     }
     const listData = listSnap.data() as ShoppingList;
 
-    const updateData: Partial<ShoppingList> = { status };
+    const updateData: any = { status };
 
     // If an agent cancels a job AFTER the shopper has paid the budget, automatically open a dispute
     if (status === 'Cancelled' && listData.budgetPayment?.paid) {
         updateData.disputeOpen = true;
+        updateData.dispute = {
+            raisedBy: 'Agent',
+            reason: 'Agent cancelled the job after shopper paid the budget.',
+            status: 'Awaiting Admin',
+            createdAt: serverTimestamp(),
+            history: [{
+                status: 'Awaiting Admin',
+                updatedAt: serverTimestamp(),
+                updatedBy: 'system'
+            }]
+        };
     }
 
     await updateDoc(listRef, updateData);
@@ -204,7 +215,6 @@ export async function submitPaymentProof(
     
     let finalProof = { ...proof };
 
-    // If it's an image, upload it first and get the URL
     if (proof.type === 'image' && typeof proof.value !== 'string') {
         const file = (proof.value as unknown as FileList)[0];
         if (file) {
@@ -220,7 +230,6 @@ export async function submitPaymentProof(
     await updateDoc(listRef, { 
         [`${key}.paid`]: true,
         [`${key}.shopperProof`]: finalProof,
-        // Update legacy fields for compatibility
         ...(type === 'budget' && { budgetPaid: true }), 
         ...(type === 'commission' && { commissionPaid: true }),
     });
@@ -233,14 +242,59 @@ export async function confirmPayment(listId: string, type: 'budget' | 'commissio
     await updateDoc(listRef, { [key]: true });
 }
 
-export async function raiseDispute(listId: string) {
+export async function raiseDispute(listId: string, reason: string, raisedBy: 'Shopper' | 'Agent') {
     const listRef = doc(db, 'lists', listId);
-    await updateDoc(listRef, { disputeOpen: true });
+    const now = serverTimestamp();
+    const disputeData = {
+        raisedBy,
+        reason,
+        status: 'Negotiating',
+        createdAt: now,
+        history: [{
+            status: 'Negotiating',
+            updatedAt: now,
+            updatedBy: raisedBy,
+        }]
+    };
+    await updateDoc(listRef, { 
+        disputeOpen: true,
+        dispute: disputeData 
+    });
 }
 
-export async function resolveDispute(listId: string) {
+export async function updateDisputeStatus(listId: string, status: 'Negotiating' | 'Awaiting Admin' | 'Resolved', updatedBy: string) {
     const listRef = doc(db, 'lists', listId);
-    await updateDoc(listRef, { disputeOpen: false });
+    const now = Timestamp.now();
+    const historyEntry = {
+        status,
+        updatedAt: now,
+        updatedBy: updatedBy,
+    };
+    const updateData: any = {
+        'dispute.status': status,
+        'dispute.history': arrayUnion(historyEntry)
+    };
+    if (status === 'Resolved') {
+        updateData['dispute.resolvedAt'] = now;
+        updateData['disputeOpen'] = false;
+    }
+    await updateDoc(listRef, updateData);
+}
+
+export async function resolveDispute(listId: string, resolution: string) {
+    const listRef = doc(db, 'lists', listId);
+    const now = serverTimestamp();
+    await updateDoc(listRef, {
+        'dispute.status': 'Resolved',
+        'dispute.resolution': resolution,
+        'dispute.resolvedAt': now,
+        disputeOpen: false,
+        'dispute.history': arrayUnion({
+            status: 'Resolved',
+            updatedAt: now,
+            updatedBy: 'admin'
+        })
+    });
 }
 
 export function getDisputedLists(
@@ -251,7 +305,7 @@ export function getDisputedLists(
   const q = query(
     listsCol,
     where('disputeOpen', '==', true),
-    orderBy('createdAt', 'desc')
+    orderBy('dispute.createdAt', 'desc')
   );
 
   return onSnapshot(
@@ -273,13 +327,33 @@ export function getDisputedLists(
   );
 }
 
+export function getDisputeMessages(listId: string, callback: (messages: DisputeMessage[]) => void, onError: (error: Error) => void) {
+    const messagesCol = collection(db, 'disputes', listId, 'messages');
+    const q = query(messagesCol, orderBy('createdAt', 'asc'), limit(50));
+
+    return onSnapshot(q, (snapshot) => {
+        const messages = snapshot.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data(),
+        } as DisputeMessage));
+        callback(messages);
+    }, onError);
+}
+
+export async function sendDisputeMessage(listId: string, messageData: Omit<DisputeMessage, 'createdAt'>) {
+    const messagesCol = collection(db, 'disputes', listId, 'messages');
+    await addDoc(messagesCol, {
+        ...messageData,
+        createdAt: serverTimestamp(),
+    });
+}
+
 
 // ===== SUPPORT TICKET FUNCTIONS =====
 
 export async function createSupportTicket(ticketData: Omit<SupportTicket, 'id' | 'createdAt' | 'responses' | 'mediaUrls'>, files: FileList | null) {
     const mediaUrls: string[] = [];
     if (files && files.length > 0) {
-       // Note: We don't have progress tracking here for simplicity, but it could be added.
        const uploadPromises = Array.from(files).map(file => uploadFileWithProgress(file, `tickets/${ticketData.userId}`, () => {}));
        await Promise.all(uploadPromises).then(urls => mediaUrls.push(...urls));
     }
@@ -292,7 +366,6 @@ export async function createSupportTicket(ticketData: Omit<SupportTicket, 'id' |
         createdAt: serverTimestamp()
     });
 
-     // Notify all admins
     const usersRef = collection(db, 'users');
     const q = query(usersRef, where('role', '==', 'Admin'));
     const adminSnapshot = await getDocs(q);
@@ -304,15 +377,13 @@ export async function createSupportTicket(ticketData: Omit<SupportTicket, 'id' |
             batch.set(notifRef, {
                 recipientId: adminDoc.id,
                 message: `New support ticket: "${ticketData.subject}"`,
-                link: `/admin/support`, // Could link to specific ticket later: ?ticketId=${docRef.id}
+                link: `/admin/support`,
                 read: false,
                 createdAt: serverTimestamp(),
             });
         });
         await batch.commit();
     }
-
-
     return docRef.id;
 }
 
@@ -378,7 +449,6 @@ export async function addTicketResponse(
 ) {
     const mediaUrls: string[] = [];
      if (files && files.length > 0) {
-       // Note: We don't have progress tracking here for simplicity, but it could be added.
        const uploadPromises = Array.from(files).map(file => uploadFileWithProgress(file, `tickets/${ticketId}`, () => {}));
        await Promise.all(uploadPromises).then(urls => mediaUrls.push(...urls));
     }
@@ -402,7 +472,6 @@ export async function addTicketResponse(
     const batch = writeBatch(db);
 
     if (isFromAdmin) {
-        // Notify the original ticket creator
         const notifRef = doc(collection(db, 'notifications'));
         batch.set(notifRef, {
             recipientId: ticketData.userId,
@@ -412,7 +481,6 @@ export async function addTicketResponse(
             createdAt: serverTimestamp(),
         });
     } else {
-        // Notify all admins
         const usersRef = collection(db, 'users');
         const q = query(usersRef, where('role', '==', 'Admin'));
         const adminSnapshot = await getDocs(q);
@@ -474,7 +542,7 @@ export function getNotificationsForUser(
         notifsCol,
         where('recipientId', '==', userId),
         orderBy('createdAt', 'desc'),
-        limit(10) // Limit to the last 10 notifications for performance
+        limit(10)
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {

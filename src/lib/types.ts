@@ -1,5 +1,4 @@
 
-
 import type { Timestamp } from "firebase/firestore";
 
 export type ShoppingListItem = {
@@ -10,28 +9,46 @@ export type ShoppingListItem = {
   price: number;
 };
 
-// Agent's payment details provided during a request
 export type AgentPaymentDetails = {
   momoNumber: string;
   network: 'MTN' | 'Telecel' | 'AT' | 'G-Money';
-  accountName: string; // The agent's name for confirmation
+  accountName: string;
 };
 
-// Shopper's proof of payment
 export type ShopperPaymentProof = {
   type: 'image' | 'transaction_id' | 'message';
   value: string; // URL for image, or the string for ID/message
 };
 
-// Represents one full payment lifecycle (e.g., for budget or commission)
 export type PaymentLifecycle = {
-  requested: boolean; // Agent has requested
-  agentPaymentDetails?: AgentPaymentDetails; // Details provided by agent
-  paid: boolean; // Shopper has submitted proof
-  shopperProof?: ShopperPaymentProof; // The proof submitted by shopper
-  confirmed: boolean; // Agent has confirmed receipt
+  requested: boolean;
+  agentPaymentDetails?: AgentPaymentDetails;
+  paid: boolean;
+  shopperProof?: ShopperPaymentProof;
+  confirmed: boolean;
 };
 
+export type DisputeMessage = {
+  id: string;
+  senderId: string;
+  senderName: string;
+  message: string;
+  createdAt: Timestamp;
+};
+
+export type Dispute = {
+  raisedBy: 'Shopper' | 'Agent';
+  reason: string;
+  status: 'Negotiating' | 'Awaiting Admin' | 'Resolved';
+  createdAt: Timestamp;
+  resolvedAt?: Timestamp;
+  history: {
+    status: Dispute['status'];
+    updatedAt: Timestamp;
+    updatedBy: string; // User ID or 'system'
+  }[];
+  resolution?: string;
+};
 
 export type ShoppingList = {
   id: string;
@@ -44,20 +61,19 @@ export type ShoppingList = {
   budget: number;
   status: 'Pending' | 'Assigned' | 'In Progress' | 'Completed' | 'Cancelled';
   createdAt: Timestamp | number;
-  commissionRate: number; // e.g., 25 for 25%
+  commissionRate: number;
 
-  // New structured payment flow
   budgetPayment?: PaymentLifecycle;
   commissionPayment?: PaymentLifecycle;
+  
+  disputeOpen: boolean; // Keep for legacy queries and simple filtering
+  dispute?: Dispute;
 
   // Legacy fields for compatibility - will be phased out
   budgetPaid: boolean;
   commissionPaid: boolean;
-  disputeOpen: boolean;
 };
 
-
-// This can be used for the agent and admin transaction views later
 export type Transaction = {
   id:string;
   item: string;
@@ -68,7 +84,6 @@ export type Transaction = {
   date: string;
 };
 
-
 export type User = {
     id: string;
     name: string;
@@ -78,7 +93,6 @@ export type User = {
     avatar: string;
 };
 
-// Kept for backwards compatibility if needed, but UserProfile in use-auth is primary
 export type Ticket = {
     id: string;
     subject: string;
@@ -118,7 +132,6 @@ export type ChatMessage = {
     timestamp: Timestamp | null;
 }
 
-// This is the source of truth for the User Profile shape.
 export interface UserProfile {
   uid: string;
   email: string | null;

@@ -17,13 +17,15 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { format } from 'date-fns';
 import { Loader2 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 
 
 function formatDate(timestamp: ShoppingList['createdAt']) {
     if (!timestamp) return 'N/A';
     const date = typeof timestamp === 'number' 
         ? new Date(timestamp) 
-        : new Date(timestamp.seconds * 1000);
+        : (timestamp as any).toDate();
     return format(date, "MMM d, yyyy");
 }
 
@@ -57,9 +59,9 @@ export default function DisputesPage() {
   const handleResolve = async (listId: string) => {
     setResolvingId(listId);
     try {
-        await resolveDispute(listId);
+        await resolveDispute(listId, "Resolved by Admin.");
         toast({ title: 'Dispute Resolved', description: 'The dispute has been marked as resolved.'});
-        // The realtime listener will remove it from the UI automatically.
+        // The realtime listener will update the UI.
     } catch(error: any) {
         toast({ variant: 'destructive', title: 'Error Resolving Dispute', description: error.message });
     } finally {
@@ -85,7 +87,7 @@ export default function DisputesPage() {
                     <TableHead>List Name</TableHead>
                     <TableHead>Shopper</TableHead>
                     <TableHead>Agent</TableHead>
-                    <TableHead>Budget</TableHead>
+                    <TableHead>Status</TableHead>
                     <TableHead>Raised On</TableHead>
                     <TableHead className="text-right">Action</TableHead>
                 </TableRow>
@@ -102,8 +104,18 @@ export default function DisputesPage() {
                         <TableCell className="font-medium">{list.listName}</TableCell>
                         <TableCell>{list.shopperName}</TableCell>
                         <TableCell>{list.agentName}</TableCell>
-                        <TableCell>GH₵{list.budget.toFixed(2)}</TableCell>
-                        <TableCell>{formatDate(list.createdAt)}</TableCell>
+                        <TableCell>
+                             <Badge
+                                variant="outline"
+                                className={cn(
+                                    list.dispute?.status === 'Awaiting Admin' && 'text-red-600 border-red-500',
+                                    list.dispute?.status === 'Negotiating' && 'text-blue-600 border-blue-500',
+                                )}
+                            >
+                              {list.dispute?.status}
+                            </Badge>
+                        </TableCell>
+                        <TableCell>{formatDate(list.dispute?.createdAt)}</TableCell>
                         <TableCell className="text-right">
                            <Button 
                              variant="outline"
@@ -112,7 +124,7 @@ export default function DisputesPage() {
                              disabled={resolvingId === list.id}
                             >
                                {resolvingId === list.id && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                               Resolve
+                               Force Resolve
                             </Button>
                         </TableCell>
                     </TableRow>
@@ -128,7 +140,7 @@ export default function DisputesPage() {
             <CardHeader>
                 <CardTitle>Dispute Management</CardTitle>
                 <CardDescription>
-                    Review and resolve disputes between shoppers and agents.
+                    Review and resolve disputes between shoppers and agents. Prioritize those awaiting admin review.
                 </CardDescription>
             </CardHeader>
             <CardContent>

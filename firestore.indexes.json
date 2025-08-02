@@ -1,4 +1,5 @@
 
+
 {
   "indexes": [
     {
@@ -52,7 +53,7 @@
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "createdAt",
+          "fieldPath": "dispute.createdAt",
           "order": "DESCENDING"
         }
       ]
@@ -126,3 +127,4 @@
   ],
   "fieldOverrides": []
 }
+
