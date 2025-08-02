@@ -58,4 +58,3 @@ export const getAdminDb = () => admin.firestore(initializeAdminApp());
 export const getAdminAuth = () => admin.auth(initializeAdminApp());
 // Export a function that returns the storage instance
 export const getAdminStorage = () => admin.storage(initializeAdminApp());
-
