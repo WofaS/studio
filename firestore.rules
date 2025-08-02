@@ -8,57 +8,58 @@ service cloud.firestore {
     function isAuth() {
       return request.auth != null;
     }
+    
     function isAdmin() {
       return isAuth() && request.auth.token.role == 'Admin';
     }
+    
     function isOwner(userId) {
       return isAuth() && request.auth.uid == userId;
     }
+    
     function isAgent() {
         return isAuth() && request.auth.token.role == 'Agent';
     }
 
-    // USER-PROFILES
+    // USER PROFILES
     match /users/{userId} {
       allow read: if isOwner(userId) || isAdmin();
       allow write: if isOwner(userId) || isAdmin();
-      allow create: if isAuth(); // Allow user creation on signup
     }
 
-    // SHOPPING-LISTS
+    // SHOPPING LISTS
     match /lists/{listId} {
-      allow read: if isAdmin() || isOwner(resource.data.shopperId) || (isAgent() && resource.data.agentId == request.auth.uid);
+      allow read: if isAdmin() || isOwner(resource.data.shopperId) || isOwner(resource.data.agentId);
       allow create: if isAuth();
-      allow update: if 
-        isAdmin() || 
-        (isOwner(resource.data.shopperId) && resource.data.status == 'Pending') ||
-        (isAgent() && resource.data.agentId == request.auth.uid) ||
-        (isAgent() && resource.data.status == 'Pending'); // Agent accepting job
+      allow update: if isAdmin() 
+                    || (isOwner(resource.data.shopperId) && resource.data.status == 'Pending') // Shopper can edit if pending
+                    || (isOwner(resource.data.agentId)) // Assigned agent can update
+                    || (isAgent() && resource.data.status == 'Pending'); // Any agent can accept a pending job
       allow delete: if isAdmin() || (isOwner(resource.data.shopperId) && resource.data.status == 'Pending');
     }
 
-    // SUPPORT-TICKETS
+    // SUPPORT TICKETS
     match /tickets/{ticketId} {
-      // Admins or the ticket owner can read/write.
-      // Anyone authenticated can create a ticket.
-      allow read, update: if isAdmin() || isOwner(resource.data.userId);
       allow create: if isAuth();
+      allow read, update: if isOwner(resource.data.userId) || isAdmin();
+      // No delete for tickets to preserve history
+      allow delete: if false;
     }
-    
-    // CHATS
+
+    // CHAT MESSAGES
     match /chats/{listId}/messages/{messageId} {
-      // Only the shopper, the assigned agent, or an admin can read/write to a chat
-      allow read, write: if 
-        isAdmin() ||
-        isOwner(get(/databases/$(database)/documents/lists/$(listId)).data.shopperId) ||
-        (isAgent() && get(/databases/$(database)/documents/lists/$(listId)).data.agentId == request.auth.uid);
+      function isParticipant(listDoc) {
+        return request.auth.uid == listDoc.data.shopperId || request.auth.uid == listDoc.data.agentId;
+      }
+      
+      allow read, write: if isAuth() && (isAdmin() || isParticipant(get(/databases/$(database)/documents/lists/$(listId))));
     }
     
     // NOTIFICATIONS
     match /notifications/{notificationId} {
-      // Only the recipient can read their notifications. No one can write them directly.
       allow read: if isOwner(resource.data.recipientId);
-      allow write: if false; // Only backend can create notifications
+      // Notifications are created by the server/backend functions, not directly by clients.
+      allow write: if false;
     }
   }
 }
