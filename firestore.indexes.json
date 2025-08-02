@@ -59,6 +59,20 @@
       ]
     },
     {
+      "collectionGroup": "lists",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "dispute",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "dispute.createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
       "collectionGroup": "tickets",
       "queryScope": "COLLECTION",
       "fields": [
