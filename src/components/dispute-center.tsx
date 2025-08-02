@@ -112,6 +112,11 @@ export function DisputeCenter({ list, onUpdate }: { list: ShoppingList; onUpdate
             setActionLoading(false);
         }
     }
+    
+    const formatTimestamp = (timestamp: any) => {
+        if (!timestamp) return "sending...";
+        return formatRelative(new Date(timestamp.seconds * 1000), new Date());
+    }
 
     if (!list.dispute) {
         return <div className="text-center text-muted-foreground p-4">No active dispute.</div>;
@@ -139,7 +144,7 @@ export function DisputeCenter({ list, onUpdate }: { list: ShoppingList; onUpdate
                                 <div className={cn("rounded-lg p-3 max-w-sm", msg.senderId === user?.uid ? "bg-primary text-primary-foreground" : "bg-background")}>
                                     <p className="text-sm font-semibold">{msg.senderName}</p>
                                     <p className="text-sm break-words">{msg.message}</p>
-                                    <p className="text-xs text-muted-foreground mt-1 text-right">{formatRelative(new Date((msg.createdAt as any).seconds * 1000), new Date())}</p>
+                                    <p className="text-xs text-muted-foreground mt-1 text-right">{formatTimestamp(msg.createdAt)}</p>
                                 </div>
                                 {msg.senderId === user?.uid && <Avatar className="h-8 w-8"><AvatarFallback>You</AvatarFallback></Avatar>}
                             </div>
