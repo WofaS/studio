@@ -1,5 +1,4 @@
 
-
 'use client';
 import type { Dispute, DisputeMessage, ShoppingList } from '@/lib/types';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
@@ -174,7 +173,7 @@ export function DisputeCenter({ list, onUpdate, resolutionFormComponent }: Dispu
                          messages.map((msg, idx) => (
                              <div key={msg.id || idx} className={cn("flex items-start gap-3", msg.senderId === user?.uid && "justify-end")}>
                                 {msg.senderId !== user?.uid && <Avatar className="h-8 w-8"><AvatarFallback>{msg.senderName?.[0]}</AvatarFallback></Avatar>}
-                                <div className={cn("rounded-lg p-3 max-w-sm", msg.senderId === user?.uid ? "bg-primary text-primary-foreground" : "bg-background", msg.senderRole === 'Admin' && 'bg-yellow-100 dark:bg-yellow-900/50')}>
+                                <div className={cn("rounded-lg p-3 max-w-sm", msg.senderId === user?.uid ? "bg-secondary text-secondary-foreground" : "bg-background", msg.senderRole === 'Admin' && 'bg-yellow-100 dark:bg-yellow-900/50')}>
                                     <p className="text-sm font-semibold">{msg.senderName}</p>
                                     <p className="text-sm break-words">{msg.message}</p>
                                     <p className="text-xs text-muted-foreground mt-1 text-right">{formatTimestamp(msg.createdAt)}</p>

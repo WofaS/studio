@@ -142,7 +142,7 @@ function ChatMessage({ senderName, text, timestamp, isSender, photoURL }: ChatMe
                     className={cn(
                     "rounded-lg p-3",
                     isSender
-                        ? "bg-primary text-primary-foreground"
+                        ? "bg-secondary text-secondary-foreground"
                         : "bg-card"
                     )}
                 >

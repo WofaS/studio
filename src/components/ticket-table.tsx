@@ -1,5 +1,4 @@
 
-
 'use client';
 import type { SupportTicket } from '@/lib/types';
 import { useAuth } from '@/hooks/use-auth';
@@ -156,7 +155,7 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
                                     <AvatarFallback>{res.senderName?.charAt(0)}</AvatarFallback>
                                 </Avatar>
                             )}
-                            <div className={cn("flex-1 rounded-md p-3", res.senderId === user?.uid ? 'bg-primary text-primary-foreground' : (res.senderRole === 'Admin' ? 'bg-secondary' : 'bg-background') )}>
+                            <div className={cn("flex-1 rounded-md p-3", res.senderId === user?.uid ? 'bg-secondary text-secondary-foreground' : (res.senderRole === 'Admin' ? 'bg-background border' : 'bg-background') )}>
                                 <div className="flex items-center justify-between">
                                     <div className="font-semibold text-sm flex items-center gap-2">
                                         {res.senderName}
