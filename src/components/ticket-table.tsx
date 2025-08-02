@@ -46,8 +46,7 @@ function formatDateTime(timestamp: any) {
 }
 
 function MediaPreview({ url }: { url: string }) {
-    const isImage = /\.(jpg|jpeg|png|gif)$/i.test(url);
-    const isVideo = /\.(mp4|webm|ogg)$/i.test(url);
+    const isImage = /\.(jpg|jpeg|png|gif)$/i.test(url) || url.includes('image');
 
     return (
         <div className="mt-2">
@@ -55,8 +54,6 @@ function MediaPreview({ url }: { url: string }) {
                 <a href={url} target="_blank" rel="noopener noreferrer">
                     <img src={url} alt="Attachment" className="max-w-xs rounded-md" />
                 </a>
-            ) : isVideo ? (
-                <video controls src={url} className="max-w-xs rounded-md" />
             ) : (
                 <a href={url} target="_blank" rel="noopener noreferrer" className="text-primary underline flex items-center gap-2">
                     <File className="h-4 w-4" />
@@ -208,16 +205,15 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
                         />
                          <div className="flex items-center justify-between gap-4">
                             <div className="flex items-center gap-2">
-                                <Input id={`file-upload-${ticket.id}`} type="file" multiple className="hidden" onChange={(e) => setAttachments(e.target.files)} />
+                                <Input id={`file-upload-${ticket.id}`} type="file" multiple accept="image/*" className="hidden" onChange={(e) => setAttachments(e.target.files)} />
                                 <Button asChild variant="outline" size="sm">
                                     <label htmlFor={`file-upload-${ticket.id}`}>
-                                    <Paperclip className="mr-2 h-4 w-4" /> Attach Files
+                                    <Paperclip className="mr-2 h-4 w-4" /> Attach Images
                                     </label>
                                 </Button>
                                 {attachments && Array.from(attachments).map(file => (
                                    <Badge key={file.name} variant="secondary" className="flex items-center gap-1">
                                         {file.type.startsWith('image/') && <ImageIcon className="h-3 w-3" />}
-                                        {file.type.startsWith('video/') && <Video className="h-3 w-3" />}
                                         <span className="truncate max-w-[100px]">{file.name}</span>
                                         <button onClick={() => setAttachments(null)}><X className="h-3 w-3" /></button>
                                     </Badge>

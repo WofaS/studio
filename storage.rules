@@ -1,23 +1,21 @@
-
 rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
+    // Allow any authenticated user to read any file.
+    // This is necessary for users to view payment proofs and ticket attachments.
     match /{allPaths=**} {
-      allow read, write: if request.auth != null;
+      allow read: if request.auth != null;
     }
 
-    // Allow writes only to specific folders for authenticated users
-    match /paymentProofs/{allPaths=**} {
-        allow write: if request.auth != null;
+    // Allow authenticated users to upload IMAGES ONLY to the tickets path.
+    match /tickets/{userId}/{allPaths=**} {
+      allow write: if request.auth != null && request.resource.contentType.matches('image/.*');
     }
-    match /tickets/{allPaths=**} {
-        allow write: if request.auth != null;
-    }
-    
-    // Allow anyone to read files
-    match /{allPaths=**} {
-        allow read;
+
+    // Allow authenticated users to upload IMAGES ONLY to the payment proofs path.
+    match /paymentProofs/{listId}/{allPaths=**} {
+      allow write: if request.auth != null && request.resource.contentType.matches('image/.*');
     }
   }
 }

@@ -119,7 +119,7 @@ export function PaymentDialog({
               name="proof"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Proof of Payment</FormLabel>
+                  <FormLabel>Proof of Payment (Image only)</FormLabel>
                   <FormControl>
                     <Input
                       type="file"

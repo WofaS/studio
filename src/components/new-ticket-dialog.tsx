@@ -224,16 +224,15 @@ export function NewTicketDialog({
                 />
                 
                 <FormItem>
-                    <FormLabel>Attachments</FormLabel>
+                    <FormLabel>Attachments (Images only)</FormLabel>
                     <FormControl>
-                        <Input id="file-upload" type="file" multiple onChange={(e) => setAttachments(e.target.files)} />
+                        <Input id="file-upload" type="file" multiple accept="image/*" onChange={(e) => setAttachments(e.target.files)} />
                     </FormControl>
                      {attachments && (
                         <div className="flex flex-wrap gap-2 mt-2">
                            {Array.from(attachments).map(file => (
                                <Badge key={file.name} variant="secondary" className="flex items-center gap-1">
                                     {file.type.startsWith('image/') && <ImageIcon className="h-3 w-3" />}
-                                    {file.type.startsWith('video/') && <Video className="h-3 w-3" />}
                                     <span className="truncate max-w-[100px]">{file.name}</span>
                                     <button onClick={() => setAttachments(null)}><X className="h-3 w-3" /></button>
                                 </Badge>
