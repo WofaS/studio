@@ -1,4 +1,5 @@
 
+
 'use client';
 import type { Dispute, DisputeMessage, ShoppingList } from '@/lib/types';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
@@ -52,8 +53,13 @@ function DisputeStepper({ currentStatus }: { currentStatus: Dispute['status'] })
     );
 }
 
+type DisputeCenterProps = { 
+    list: ShoppingList; 
+    onUpdate: (list: ShoppingList) => void;
+    resolutionFormComponent?: (messages: DisputeMessage[]) => React.ReactNode;
+}
 
-export function DisputeCenter({ list, onUpdate }: { list: ShoppingList; onUpdate: (list: ShoppingList) => void }) {
+export function DisputeCenter({ list, onUpdate, resolutionFormComponent }: DisputeCenterProps) {
     const { user, userProfile } = useAuth();
     const { toast } = useToast();
     const [messages, setMessages] = useState<DisputeMessage[]>([]);
@@ -70,12 +76,14 @@ export function DisputeCenter({ list, onUpdate }: { list: ShoppingList; onUpdate
         let unsubscribe: () => void;
         if (list?.id) {
             setLoading(true);
-            unsubscribe = getDisputeMessages(list.id, setMessages, (err) => {
+            unsubscribe = getDisputeMessages(list.id, (newMessages) => {
+                setMessages(newMessages);
+                setLoading(false);
+            }, (err) => {
                 toast({ variant: 'destructive', title: 'Error', description: 'Could not load dispute chat.' });
                 console.error(err);
                 setLoading(false);
             });
-            setLoading(false);
         }
         return () => {
             if (unsubscribe) unsubscribe();
@@ -191,6 +199,8 @@ export function DisputeCenter({ list, onUpdate }: { list: ShoppingList; onUpdate
                     </form>
                 </div>
                 
+                {resolutionFormComponent && resolutionFormComponent(messages)}
+
                 {isRaiser && list.dispute.status === 'Negotiating' && (
                      <>
                         <Separator />

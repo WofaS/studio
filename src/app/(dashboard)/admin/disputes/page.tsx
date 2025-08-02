@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useState, useEffect } from 'react';
-import type { ShoppingList } from '@/lib/types';
+import type { ShoppingList, DisputeMessage } from '@/lib/types';
 import { resolveDispute, getDisputedLists } from '@/lib/firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -22,11 +22,14 @@ import {
 } from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
 import { format } from 'date-fns';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Sparkles, AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { DisputeCenter } from '@/components/dispute-center';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { resolveDisputeSuggestion } from '@/ai/flows/resolve-dispute-flow';
+import type { ResolveDisputeOutput } from '@/ai/flows/resolve-dispute-flow';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 
 function formatDate(timestamp: ShoppingList['createdAt']) {
@@ -37,10 +40,13 @@ function formatDate(timestamp: ShoppingList['createdAt']) {
 }
 
 
-function DisputeResolutionForm({ list, onResolved }: { list: ShoppingList; onResolved: () => void }) {
+function DisputeResolutionForm({ list, onResolved, messages }: { list: ShoppingList; onResolved: () => void; messages: DisputeMessage[] }) {
     const { toast } = useToast();
     const [resolutionNote, setResolutionNote] = useState('');
     const [loading, setLoading] = useState<null | 'shopper' | 'agent'>(null);
+    const [aiLoading, setAiLoading] = useState(false);
+    const [aiSuggestion, setAiSuggestion] = useState<ResolveDisputeOutput | null>(null);
+
 
     const handleResolve = async (decision: 'shopper' | 'agent') => {
         if (!resolutionNote.trim()) {
@@ -60,15 +66,65 @@ function DisputeResolutionForm({ list, onResolved }: { list: ShoppingList; onRes
         }
     }
 
+    const handleAiSuggestion = async () => {
+        if (!list.dispute) return;
+        setAiLoading(true);
+        setAiSuggestion(null);
+        try {
+            const conversation = messages.map(m => ({ sender: m.senderRole || 'User', message: m.message }));
+            const result = await resolveDisputeSuggestion({
+                disputeReason: list.dispute.reason,
+                conversation: conversation
+            });
+            setAiSuggestion(result);
+        } catch (error) {
+            console.error(error);
+            toast({ variant: 'destructive', title: 'AI Error', description: 'Could not generate a suggestion.' });
+        } finally {
+            setAiLoading(false);
+        }
+    }
+
     return (
         <Card className="mt-4 bg-secondary/50 border-primary/50">
             <CardHeader>
-                <CardTitle className="text-lg">Admin Resolution</CardTitle>
-                <CardDescription>
-                    Provide a final resolution note and rule in favor of one party. This action is final.
-                </CardDescription>
+                <div className="flex justify-between items-start">
+                    <div>
+                        <CardTitle className="text-lg">Admin Resolution</CardTitle>
+                        <CardDescription>
+                            Provide a final resolution note and rule in favor of one party. This action is final.
+                        </CardDescription>
+                    </div>
+                    <Button variant="outline" size="sm" onClick={handleAiSuggestion} disabled={aiLoading}>
+                        {aiLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4 text-primary" />}
+                        AI Suggestion
+                    </Button>
+                </div>
             </CardHeader>
             <CardContent className="space-y-4">
+                {aiLoading && (
+                    <div className="flex items-center justify-center p-4 bg-background rounded-md">
+                        <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                        <span className="text-muted-foreground">Analyzing dispute...</span>
+                    </div>
+                )}
+                {aiSuggestion && (
+                    <Alert className={cn(
+                        aiSuggestion.suggestedRuling === 'shopper' && 'bg-blue-50 dark:bg-blue-900/20 border-blue-500',
+                        aiSuggestion.suggestedRuling === 'agent' && 'bg-purple-50 dark:bg-purple-900/20 border-purple-500',
+                        aiSuggestion.suggestedRuling === 'unclear' && 'bg-yellow-50 dark:bg-yellow-900/20 border-yellow-500',
+                    )}>
+                        <AlertTriangle className="h-4 w-4" />
+                        <AlertTitle className="font-bold capitalize">
+                            AI Suggestion: Rule for {aiSuggestion.suggestedRuling}
+                        </AlertTitle>
+                        <AlertDescription className="space-y-2 mt-2">
+                            <p><strong>Summary:</strong> {aiSuggestion.summary}</p>
+                            <p><strong>Reasoning:</strong> {aiSuggestion.reasoning}</p>
+                        </AlertDescription>
+                    </Alert>
+                )}
+
                 <Textarea
                     placeholder="Explain your decision here..."
                     value={resolutionNote}
@@ -139,15 +195,21 @@ function DisputesList({ lists, onUpdate }: { lists: ShoppingList[], onUpdate: (l
                         </div>
                     </AccordionTrigger>
                      <AccordionContent className="p-4 pt-0 border-t bg-background">
-                         <DisputeCenter list={list} onUpdate={onUpdate} />
-                          {list.dispute?.status === 'Awaiting Admin' && (
-                            <DisputeResolutionForm
-                                list={list}
-                                onResolved={() => {
-                                    // The real-time listener will move it to the resolved tab
-                                }}
-                            />
-                        )}
+                         <DisputeCenter 
+                             list={list} 
+                             onUpdate={onUpdate} 
+                             resolutionFormComponent={(messages) => (
+                                 list.dispute?.status === 'Awaiting Admin' ? (
+                                    <DisputeResolutionForm
+                                        list={list}
+                                        messages={messages}
+                                        onResolved={() => {
+                                            // The real-time listener will move it to the resolved tab
+                                        }}
+                                    />
+                                ) : null
+                             )}
+                          />
                     </AccordionContent>
                 </AccordionItem>
             ))}
