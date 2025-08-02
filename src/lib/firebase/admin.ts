@@ -30,6 +30,7 @@ function initializeAdminApp(): admin.app.App {
         const serviceAccount = JSON.parse(serviceAccountString);
         adminApp = admin.initializeApp({
             credential: admin.credential.cert(serviceAccount),
+            storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
         });
         
         return adminApp;
@@ -52,3 +53,5 @@ function initializeAdminApp(): admin.app.App {
 export const getAdminDb = () => admin.firestore(initializeAdminApp());
 // Export a function that returns the auth instance
 export const getAdminAuth = () => admin.auth(initializeAdminApp());
+// Export a function that returns the storage instance
+export const getAdminStorage = () => admin.storage(initializeAdminApp());

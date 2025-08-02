@@ -4,7 +4,7 @@ import { initializeApp, getApps, getApp } from "firebase/app";
 const firebaseConfig = {
   "projectId": "dibuy-28jut",
   "appId": "1:263481688322:web:bdb981140629ac9fca421b",
-  "storageBucket": "dibuy-28jut.firebasestorage.app",
+  "storageBucket": "dibuy-28jut.appspot.com",
   "apiKey": "AIzaSyBfDpzQ39sE-3aSApSGAhHfC6Vc4UO-AFc",
   "authDomain": "dibuy-28jut.firebaseapp.com",
   "measurementId": "",
