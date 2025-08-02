@@ -1,5 +1,4 @@
 
-
 'use client';
 
 import { useState } from 'react';
@@ -54,6 +53,7 @@ type ShoppingListsProps = {
   onEdit: (list: ShoppingList) => void;
   onDelete: (listId: string) => void;
   onSelectList?: (list: ShoppingList) => void;
+  onStatusUpdate?: (listId: string, newStatus: ShoppingList['status']) => void;
   activeListId?: string;
   isAgentView?: boolean;
 };
@@ -190,16 +190,15 @@ function AgentActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (list:
 function StatusSelector({ list, onStatusUpdate }: { list: ShoppingList, onStatusUpdate: (listId: string, newStatus: ShoppingList['status']) => void }) {
     const [loading, setLoading] = useState(false);
     const { toast } = useToast();
-    const availableStatuses: ShoppingList['status'][] = ['Assigned', 'In Progress', 'Completed', 'Cancelled'];
+    const availableStatuses: ShoppingList['status'][] = ['In Progress', 'Completed', 'Cancelled'];
 
     const handleStatusChange = async (newStatus: ShoppingList['status']) => {
+        if (!onStatusUpdate) return;
         setLoading(true);
         try {
-            await updateShoppingListStatus(list.id, newStatus);
-            onStatusUpdate(list.id, newStatus);
-            toast({ title: 'Status Updated', description: `${list.listName} is now ${newStatus}.` });
+            await onStatusUpdate(list.id, newStatus);
+            // Toast is handled by caller
         } catch (error: any) {
-            console.error("Failed to update status", error);
             toast({ variant: 'destructive', title: 'Error Updating Status', description: error.message });
         } finally {
             setLoading(false);
@@ -435,6 +434,7 @@ export function ShoppingLists({
   onSelectList,
   activeListId,
   isAgentView = false,
+  onStatusUpdate,
 }: ShoppingListsProps) {
 
   const [currentLists, setCurrentLists] = useState(lists);
@@ -491,7 +491,10 @@ export function ShoppingLists({
                                 {formatDate(list.createdAt)}
                             </span>
                             {isAgentView ? (
-                                <AgentActions list={list} onUpdate={handleListUpdate} />
+                                <>
+                                 <AgentActions list={list} onUpdate={handleListUpdate} />
+                                 <StatusSelector list={list} onStatusUpdate={onStatusUpdate!} />
+                                </>
                             ) : (
                                 <ShopperActions list={list} onUpdate={handleListUpdate} />
                             )}

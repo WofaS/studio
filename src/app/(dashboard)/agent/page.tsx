@@ -13,7 +13,7 @@ import type { ShoppingList } from '@/lib/types';
 import { useAuth } from '@/hooks/use-auth';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useState, useEffect } from 'react';
-import { getShoppingListsForAgent, getPendingShoppingLists } from '@/lib/firebase/firestore';
+import { getShoppingListsForAgent, getPendingShoppingLists, updateShoppingListStatus } from '@/lib/firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -142,6 +142,18 @@ export default function AgentDashboard() {
     };
   }, [user, userProfile?.verified]);
 
+   const handleStatusUpdate = async (listId: string, newStatus: ShoppingList['status']) => {
+    try {
+      await updateShoppingListStatus(listId, newStatus);
+      // The real-time listener will update the UI, but we can optimistically update here if needed.
+      // setAgentLists(prev => prev.map(l => l.id === listId ? { ...l, status: newStatus } : l));
+      toast({ title: 'Status Updated!', description: `Job status has been changed to ${newStatus}.` });
+    } catch (error: any) {
+      toast({ variant: 'destructive', title: 'Update Failed', description: error.message });
+      // Optionally revert optimistic update here
+    }
+  };
+
 
   if (loading) {
     return <AgentDashboardSkeleton />;
@@ -234,6 +246,7 @@ export default function AgentDashboard() {
             lists={agentLists}
             onEdit={() => {}}
             onDelete={() => {}}
+            onStatusUpdate={handleStatusUpdate}
             isAgentView={true}
           />
         )}
