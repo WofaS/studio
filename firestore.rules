@@ -1,11 +1,64 @@
+
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Allow read/write access to all documents for any authenticated user.
-    // This is insecure and not recommended for production applications.
-    match /{document=**} {
-      allow read, write: if request.auth != null;
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+    
+    function isAdmin() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
+    }
+
+    // Collection Rules
+    match /users/{userId} {
+      // Users can read their own profile, Admins can read any.
+      allow read: if isOwner(userId) || isAdmin();
+      // Users can create their own profile upon signup.
+      allow create: if isOwner(userId);
+      // Users can only update their own profile.
+      allow update: if isOwner(userId);
+    }
+    
+    match /lists/{listId} {
+        // Shopper can manage their own list. Agent can manage their assigned list. Admin can read all.
+        allow read, write: if (isOwner(resource.data.shopperId) || isOwner(resource.data.agentId) || isAdmin());
+        // Any signed in user can create a list.
+        allow create: if isSignedIn();
+    }
+
+    match /chats/{listId}/{document=**} {
+        // Only involved parties in a shopping list can read/write to its chat.
+        allow read, write: if get(/databases/$(database)/documents/lists/$(listId)).data.shopperId == request.auth.uid ||
+                               get(/databases/$(database)/documents/lists/$(listId)).data.agentId == request.auth.uid ||
+                               isAdmin();
+    }
+
+    match /disputes/{listId}/{document=**} {
+        // Only involved parties in a shopping list can read/write to its dispute chat.
+        allow read, write: if get(/databases/$(database)/documents/lists/$(listId)).data.shopperId == request.auth.uid ||
+                               get(/databases/$(database)/documents/lists/$(listId)).data.agentId == request.auth.uid ||
+                               isAdmin();
+    }
+    
+    match /notifications/{notificationId} {
+        // Users can only read or update their own notifications.
+        allow read, update: if isOwner(resource.data.recipientId);
+        // Only the system (via admin SDK) can create notifications.
+        allow create: if false;
+    }
+
+    match /tickets/{ticketId}/{document=**} {
+      // As requested, this allows anyone (authenticated or not) to read and write to tickets.
+      // This is not secure for production.
+      allow read, write: if true;
     }
   }
 }
