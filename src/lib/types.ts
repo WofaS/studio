@@ -34,6 +34,7 @@ export type DisputeMessage = {
   senderName: string;
   message: string;
   createdAt: Timestamp;
+  senderRole?: 'Admin' | 'Shopper' | 'Agent';
 };
 
 export type Dispute = {

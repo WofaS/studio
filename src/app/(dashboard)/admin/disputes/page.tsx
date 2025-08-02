@@ -13,11 +13,18 @@ import type { ShoppingList } from '@/lib/types';
 import { resolveDispute, getDisputedLists } from '@/lib/firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
+import { Badge } from '@/components/ui/badge';
 import { format } from 'date-fns';
 import { Loader2 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { DisputeCenter } from '@/components/dispute-center';
+import { Textarea } from '@/components/ui/textarea';
 
 
 function formatDate(timestamp: ShoppingList['createdAt']) {
@@ -28,11 +35,71 @@ function formatDate(timestamp: ShoppingList['createdAt']) {
 }
 
 
+function DisputeResolutionForm({ list, onResolved }: { list: ShoppingList; onResolved: () => void }) {
+    const { toast } = useToast();
+    const [resolutionNote, setResolutionNote] = useState('');
+    const [loading, setLoading] = useState<null | 'shopper' | 'agent'>(null);
+
+    const handleResolve = async (decision: 'shopper' | 'agent') => {
+        if (!resolutionNote.trim()) {
+            toast({ variant: 'destructive', title: 'Resolution note is required.' });
+            return;
+        }
+        setLoading(decision);
+        try {
+            const resolutionMessage = `Admin ruled in favor of ${decision}. Reason: ${resolutionNote}`;
+            await resolveDispute(list.id, resolutionMessage);
+            toast({ title: 'Dispute Resolved', description: 'The dispute has been marked as resolved.' });
+            onResolved();
+        } catch (error: any) {
+            toast({ variant: 'destructive', title: 'Error Resolving Dispute', description: error.message });
+        } finally {
+            setLoading(null);
+        }
+    }
+
+    return (
+        <Card className="mt-4 bg-secondary/50 border-primary/50">
+            <CardHeader>
+                <CardTitle className="text-lg">Admin Resolution</CardTitle>
+                <CardDescription>
+                    Provide a final resolution note and rule in favor of one party. This action is final.
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                <Textarea
+                    placeholder="Explain your decision here..."
+                    value={resolutionNote}
+                    onChange={(e) => setResolutionNote(e.target.value)}
+                    rows={4}
+                />
+                <div className="flex justify-end gap-4">
+                    <Button
+                        variant="destructive"
+                        onClick={() => handleResolve('shopper')}
+                        disabled={!!loading}
+                    >
+                        {loading === 'shopper' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                        Rule for Shopper
+                    </Button>
+                    <Button
+                        onClick={() => handleResolve('agent')}
+                        disabled={!!loading}
+                    >
+                         {loading === 'agent' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                        Rule for Agent
+                    </Button>
+                </div>
+            </CardContent>
+        </Card>
+    );
+}
+
+
 export default function DisputesPage() {
   const { toast } = useToast();
   const [disputes, setDisputes] = useState<ShoppingList[]>([]);
   const [loading, setLoading] = useState(true);
-  const [resolvingId, setResolvingId] = useState<string | null>(null);
 
   useEffect(() => {
     setLoading(true);
@@ -52,81 +119,74 @@ export default function DisputesPage() {
     return () => unsubscribe();
   }, [toast]);
   
-  const handleResolve = async (listId: string) => {
-    setResolvingId(listId);
-    try {
-        await resolveDispute(listId, "Resolved by Admin.");
-        toast({ title: 'Dispute Resolved', description: 'The dispute has been marked as resolved.'});
-        // Realtime listener will handle the update.
-    } catch(error: any) {
-        toast({ variant: 'destructive', title: 'Error Resolving Dispute', description: error.message });
-    } finally {
-        setResolvingId(null);
-    }
-  }
+  const handleUpdate = (updatedList: ShoppingList) => {
+     setDisputes(prev => prev.map(l => l.id === updatedList.id ? updatedList : l));
+  };
+
 
   const renderContent = () => {
     if (loading) {
       return (
         <div className="space-y-4">
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-20 w-full" />
         </div>
       );
     }
     
+    if (disputes.length === 0) {
+        return (
+            <div className="text-center text-muted-foreground py-12">
+                No open disputes. All clear!
+            </div>
+        )
+    }
+    
     return (
-        <Table>
-            <TableHeader>
-                <TableRow>
-                    <TableHead>List Name</TableHead>
-                    <TableHead>Shopper</TableHead>
-                    <TableHead>Agent</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Raised On</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
-                </TableRow>
-            </TableHeader>
-            <TableBody>
-                {disputes.length === 0 ? (
-                    <TableRow>
-                        <TableCell colSpan={6} className="h-24 text-center">
-                            No open disputes.
-                        </TableCell>
-                    </TableRow>
-                ) : disputes.map((list) => (
-                    <TableRow key={list.id}>
-                        <TableCell className="font-medium">{list.listName}</TableCell>
-                        <TableCell>{list.shopperName}</TableCell>
-                        <TableCell>{list.agentName}</TableCell>
-                        <TableCell>
-                             <Badge
-                                variant="outline"
-                                className={cn(
-                                    list.dispute?.status === 'Awaiting Admin' && 'text-red-600 border-red-500',
-                                    list.dispute?.status === 'Negotiating' && 'text-blue-600 border-blue-500',
-                                )}
-                            >
-                              {list.dispute?.status}
-                            </Badge>
-                        </TableCell>
-                        <TableCell>{list.dispute?.createdAt ? formatDate((list.dispute.createdAt as any)?.seconds ? (list.dispute.createdAt as any).toMillis() : list.dispute.createdAt) : 'N/A'}</TableCell>
-                        <TableCell className="text-right">
-                           <Button 
-                             variant="outline"
-                             size="sm" 
-                             onClick={() => handleResolve(list.id)}
-                             disabled={resolvingId === list.id}
-                            >
-                               {resolvingId === list.id && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                               Force Resolve
-                            </Button>
-                        </TableCell>
-                    </TableRow>
-                ))}
-            </TableBody>
-        </Table>
+        <Accordion type="single" collapsible className="w-full space-y-2">
+            {disputes.map((list) => (
+                <AccordionItem value={list.id} key={list.id} className="border rounded-lg overflow-hidden bg-muted/20">
+                    <AccordionTrigger className="p-4 hover:no-underline hover:bg-muted/50 transition-colors">
+                        <div className="grid grid-cols-12 items-center gap-4 w-full text-left">
+                           <div className="col-span-12 md:col-span-3">
+                                <p className="font-medium truncate" title={list.listName}>{list.listName}</p>
+                           </div>
+                           <div className="col-span-6 md:col-span-3">
+                                <p className="text-sm text-muted-foreground">Shopper:</p>
+                                <p className="font-medium truncate">{list.shopperName}</p>
+                           </div>
+                            <div className="col-span-6 md:col-span-3">
+                                <p className="text-sm text-muted-foreground">Agent:</p>
+                                <p className="font-medium truncate">{list.agentName}</p>
+                           </div>
+                           <div className="col-span-12 md:col-span-3 flex justify-start md:justify-center">
+                                <Badge
+                                    variant="outline"
+                                    className={cn(
+                                        list.dispute?.status === 'Awaiting Admin' && 'text-red-600 border-red-500',
+                                        list.dispute?.status === 'Negotiating' && 'text-blue-600 border-blue-500',
+                                    )}
+                                >
+                                {list.dispute?.status}
+                                </Badge>
+                           </div>
+                        </div>
+                    </AccordionTrigger>
+                     <AccordionContent className="p-4 pt-0 border-t bg-background">
+                         <DisputeCenter list={list} onUpdate={handleUpdate} />
+                          {list.dispute?.status === 'Awaiting Admin' && (
+                            <DisputeResolutionForm
+                                list={list}
+                                onResolved={() => {
+                                    // The real-time listener will remove it from the view
+                                }}
+                            />
+                        )}
+                    </AccordionContent>
+                </AccordionItem>
+            ))}
+        </Accordion>
     );
   }
 

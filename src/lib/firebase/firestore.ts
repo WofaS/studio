@@ -1,6 +1,7 @@
 
 
 
+
 import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp, arrayUnion, runTransaction, getDoc, writeBatch } from "firebase/firestore";
 import { app } from "./config";
 import type { ShoppingList, SupportTicket, ChatMessage, UserProfile, TicketResponse, Notification, AgentPaymentDetails, ShopperPaymentProof, DisputeMessage } from "@/lib/types";
@@ -69,7 +70,7 @@ export async function updateShoppingListStatus(listId: string, status: ShoppingL
             raisedBy: 'Agent',
             reason: 'Agent cancelled the job after shopper paid the budget.',
             status: 'Awaiting Admin',
-            createdAt: serverTimestamp(),
+            createdAt: Timestamp.now(),
             history: [{
                 status: 'Awaiting Admin',
                 updatedAt: Timestamp.now(),
@@ -252,6 +253,10 @@ export async function raiseDispute(listId: string, reason: string, raisedBy: 'Sh
     }
     const listData = listDoc.data() as ShoppingList;
 
+    if (listData.dispute) {
+        throw new Error("A dispute has already been raised for this list.");
+    }
+
     const now = Timestamp.now();
     const disputeData = {
         raisedBy,
@@ -340,7 +345,7 @@ export async function resolveDispute(listId: string, resolution: string) {
         'dispute.history': arrayUnion({
             status: 'Resolved',
             updatedAt: now,
-            updatedBy: 'admin'
+            updatedBy: 'admin' // Assume admin is resolving
         })
     });
 }
