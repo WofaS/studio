@@ -10,8 +10,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { useState, useEffect } from 'react';
 import type { ShoppingList } from '@/lib/types';
-import { resolveDispute } from '@/lib/firebase/firestore';
-import { getAdminAllShoppingLists } from '@/lib/firebase/admin-firestore';
+import { resolveDispute, getDisputedLists } from '@/lib/firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -35,26 +34,22 @@ export default function DisputesPage() {
   const [loading, setLoading] = useState(true);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
 
-  const fetchDisputes = async () => {
+  useEffect(() => {
     setLoading(true);
-    try {
-        const allLists = await getAdminAllShoppingLists();
-        const disputedLists = allLists.filter(list => list.disputeOpen);
+    const unsubscribe = getDisputedLists((disputedLists) => {
         setDisputes(disputedLists);
-    } catch (err: any) {
+        setLoading(false);
+    }, (err) => {
         console.error("Error fetching disputes:", err);
         toast({
             variant: 'destructive',
             title: 'Error fetching disputes',
             description: err.message
         });
-    } finally {
         setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    fetchDisputes();
+    });
+    
+    return () => unsubscribe();
   }, [toast]);
   
   const handleResolve = async (listId: string) => {
@@ -62,8 +57,7 @@ export default function DisputesPage() {
     try {
         await resolveDispute(listId, "Resolved by Admin.");
         toast({ title: 'Dispute Resolved', description: 'The dispute has been marked as resolved.'});
-        // Refetch the disputes to update the UI
-        await fetchDisputes();
+        // Realtime listener will handle the update.
     } catch(error: any) {
         toast({ variant: 'destructive', title: 'Error Resolving Dispute', description: error.message });
     } finally {
@@ -117,7 +111,7 @@ export default function DisputesPage() {
                               {list.dispute?.status}
                             </Badge>
                         </TableCell>
-                        <TableCell>{list.dispute?.createdAt ? formatDate(list.dispute.createdAt) : 'N/A'}</TableCell>
+                        <TableCell>{list.dispute?.createdAt ? formatDate((list.dispute.createdAt as any)?.seconds ? (list.dispute.createdAt as any).toMillis() : list.dispute.createdAt) : 'N/A'}</TableCell>
                         <TableCell className="text-right">
                            <Button 
                              variant="outline"

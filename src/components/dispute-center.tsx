@@ -65,7 +65,7 @@ export function DisputeCenter({ list, onUpdate }: { list: ShoppingList; onUpdate
 
     useEffect(() => {
         let unsubscribe: () => void;
-        if (list.id) {
+        if (list?.id) {
             setLoading(true);
             unsubscribe = getDisputeMessages(list.id, setMessages, (err) => {
                 toast({ variant: 'destructive', title: 'Error', description: 'Could not load dispute chat.' });
@@ -74,8 +74,10 @@ export function DisputeCenter({ list, onUpdate }: { list: ShoppingList; onUpdate
             });
             setLoading(false);
         }
-        return () => unsubscribe?.();
-    }, [list.id, toast]);
+        return () => {
+            if (unsubscribe) unsubscribe();
+        };
+    }, [list?.id, toast]);
 
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });

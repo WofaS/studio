@@ -1,5 +1,6 @@
 
 
+
 import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp, arrayUnion, runTransaction, getDoc, writeBatch } from "firebase/firestore";
 import { app } from "./config";
 import type { ShoppingList, SupportTicket, ChatMessage, UserProfile, TicketResponse, Notification, AgentPaymentDetails, ShopperPaymentProof, DisputeMessage } from "@/lib/types";
@@ -244,6 +245,13 @@ export async function confirmPayment(listId: string, type: 'budget' | 'commissio
 
 export async function raiseDispute(listId: string, reason: string, raisedBy: 'Shopper' | 'Agent') {
     const listRef = doc(db, 'lists', listId);
+    const listDoc = await getDoc(listRef);
+
+    if (!listDoc.exists()) {
+        throw new Error("List does not exist.");
+    }
+    const listData = listDoc.data() as ShoppingList;
+
     const now = Timestamp.now();
     const disputeData = {
         raisedBy,
@@ -256,11 +264,51 @@ export async function raiseDispute(listId: string, reason: string, raisedBy: 'Sh
             updatedBy: raisedBy,
         }]
     };
-    await updateDoc(listRef, { 
+
+    const batch = writeBatch(db);
+
+    // Update the list with dispute info
+    batch.update(listRef, { 
         disputeOpen: true,
         dispute: disputeData 
     });
+
+    // Notify Admins
+    const usersRef = collection(db, 'users');
+    const adminQuery = query(usersRef, where('role', '==', 'Admin'));
+    const adminSnapshot = await getDocs(adminQuery);
+    
+    if (!adminSnapshot.empty) {
+        adminSnapshot.forEach(adminDoc => {
+            const notifRef = doc(collection(db, 'notifications'));
+            batch.set(notifRef, {
+                recipientId: adminDoc.id,
+                message: `New dispute raised for "${listData.listName}" by ${raisedBy}.`,
+                link: `/admin/disputes`,
+                read: false,
+                createdAt: serverTimestamp(),
+            });
+        });
+    }
+
+    // Notify the other party
+    const otherPartyId = raisedBy === 'Shopper' ? listData.agentId : listData.shopperId;
+    const otherPartyRole = raisedBy === 'Shopper' ? 'agent' : 'shopper';
+
+    if (otherPartyId) {
+        const notifRef = doc(collection(db, 'notifications'));
+        batch.set(notifRef, {
+            recipientId: otherPartyId,
+            message: `A dispute has been raised on the list "${listData.listName}".`,
+            link: `/${otherPartyRole}`,
+            read: false,
+            createdAt: serverTimestamp(),
+        });
+    }
+
+    await batch.commit();
 }
+
 
 export async function updateDisputeStatus(listId: string, status: 'Negotiating' | 'Awaiting Admin' | 'Resolved', updatedBy: string) {
     const listRef = doc(db, 'lists', listId);
