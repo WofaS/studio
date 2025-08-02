@@ -22,7 +22,7 @@ import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from './ui/button';
-import { DollarSign, HelpCircle, Loader2, Pencil, ShieldAlert, Trash2 } from 'lucide-react';
+import { Check, DollarSign, HelpCircle, Hourglass, Loader2, Pencil, ShieldAlert, Trash2, Send, CreditCard, Eye } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -42,9 +42,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { updateShoppingListStatus, payShoppingListBudget, payShoppingListCommission, raiseDispute } from '@/lib/firebase/firestore';
+import { updateShoppingListStatus, requestPayment, confirmPayment, raiseDispute } from '@/lib/firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
-
+import { PaymentDialog } from './payment-dialog';
 
 type ShoppingListsProps = {
   title: string;
@@ -65,6 +65,119 @@ function formatDate(timestamp: ShoppingList['createdAt']) {
     return format(date, "MMM d, yyyy");
 }
 
+function calculateCommission(budget: number, rate: number) {
+    const totalCommission = budget * (rate / 100);
+    const adminCut = totalCommission * 0.25;
+    const agentCut = totalCommission * 0.75;
+    return { totalCommission, adminCut, agentCut };
+}
+
+
+function AgentActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (list: ShoppingList) => void }) {
+    const [loading, setLoading] = useState<null | 'budget' | 'commission' | 'confirm_budget' | 'confirm_commission'>(null);
+    const { toast } = useToast();
+    const { totalCommission } = calculateCommission(list.budget, list.commissionRate);
+
+    const handleRequest = async (type: 'budget' | 'commission') => {
+        setLoading(type);
+        try {
+            await requestPayment(list.id, type);
+            onUpdate({
+                ...list,
+                [type === 'budget' ? 'budgetPayment' : 'commissionPayment']: {
+                    ...(list as any)[type === 'budget' ? 'budgetPayment' : 'commissionPayment'],
+                    requested: true,
+                }
+            });
+            toast({ title: 'Request Sent', description: `Shopper has been notified to pay the ${type}.` });
+        } catch (error: any) {
+            toast({ variant: 'destructive', title: 'Request Failed', description: error.message });
+        } finally {
+            setLoading(null);
+        }
+    };
+
+    const handleConfirm = async (type: 'budget' | 'commission') => {
+        setLoading(type === 'budget' ? 'confirm_budget' : 'confirm_commission');
+        try {
+            await confirmPayment(list.id, type);
+             onUpdate({
+                ...list,
+                [type === 'budget' ? 'budgetPayment' : 'commissionPayment']: {
+                    ...(list as any)[type === 'budget' ? 'budgetPayment' : 'commissionPayment'],
+                    confirmed: true,
+                }
+            });
+            toast({ title: 'Payment Confirmed', description: `You have confirmed the ${type} payment.` });
+        } catch (error: any) {
+            toast({ variant: 'destructive', title: 'Confirmation Failed', description: error.message });
+        } finally {
+            setLoading(null);
+        }
+    }
+
+    if (list.status === 'Assigned' && !list.budgetPayment?.requested) {
+        return (
+            <Button size="sm" onClick={() => handleRequest('budget')} disabled={loading === 'budget'}>
+                {loading === 'budget' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                Request Budget
+            </Button>
+        )
+    }
+
+    if (list.status === 'Assigned' && list.budgetPayment?.paid && !list.budgetPayment?.confirmed) {
+        return (
+             <Button size="sm" onClick={() => handleConfirm('budget')} disabled={loading === 'confirm_budget'}>
+                {loading === 'confirm_budget' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
+                Confirm Budget
+            </Button>
+        )
+    }
+
+    if (list.status === 'Completed' && list.budgetPayment?.confirmed && !list.commissionPayment?.requested) {
+        return (
+             <TooltipProvider>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Button size="sm" onClick={() => handleRequest('commission')} disabled={loading === 'commission'}>
+                            {loading === 'commission' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                            Request Commission
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                        <p>Request commission of GH₵{totalCommission.toFixed(2)}</p>
+                    </TooltipContent>
+                </Tooltip>
+            </TooltipProvider>
+        )
+    }
+    
+     if (list.status === 'Completed' && list.commissionPayment?.paid && !list.commissionPayment?.confirmed) {
+        return (
+             <Button size="sm" onClick={() => handleConfirm('commission')} disabled={loading === 'confirm_commission'}>
+                {loading === 'confirm_commission' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
+                Confirm Commission
+            </Button>
+        )
+    }
+    
+    let statusText = 'Awaiting Action';
+    if(list.budgetPayment?.requested && !list.budgetPayment?.paid) statusText = 'Budget Requested';
+    if(list.budgetPayment?.paid && !list.budgetPayment?.confirmed) statusText = 'Budget Paid - Confirm';
+    if(list.budgetPayment?.confirmed && list.status === 'Assigned') statusText = 'Budget Confirmed';
+    if(list.commissionPayment?.requested && !list.commissionPayment?.paid) statusText = 'Commission Requested';
+    if(list.commissionPayment?.paid && !list.commissionPayment?.confirmed) statusText = 'Commission Paid - Confirm';
+    if(list.commissionPayment?.confirmed) statusText = 'Commission Confirmed';
+
+    return (
+        <Badge variant="outline" className="text-xs">
+            {statusText}
+        </Badge>
+    )
+
+}
+
+
 function StatusSelector({ list, onStatusUpdate }: { list: ShoppingList, onStatusUpdate: (listId: string, newStatus: ShoppingList['status']) => void }) {
     const [loading, setLoading] = useState(false);
     const { toast } = useToast();
@@ -84,8 +197,8 @@ function StatusSelector({ list, onStatusUpdate }: { list: ShoppingList, onStatus
         }
     }
     
-    // Lock status changes if budget isn't paid, or if the job is finalized/in dispute
-    if (!list.budgetPaid || list.status === 'Completed' || list.status === 'Cancelled' || list.disputeOpen) {
+    // Lock status changes if budget isn't confirmed, or if the job is finalized/in dispute
+    if (!list.budgetPayment?.confirmed || list.status === 'Completed' || list.status === 'Cancelled' || list.disputeOpen) {
         return (
              <Badge
                 className={cn(
@@ -123,28 +236,11 @@ function StatusSelector({ list, onStatusUpdate }: { list: ShoppingList, onStatus
 }
 
 function ShopperActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (list: ShoppingList) => void}) {
-    const [loading, setLoading] = useState<null | 'budget' | 'commission' | 'dispute'>(null);
+    const [loading, setLoading] = useState<null | 'dispute'>(null);
     const { toast } = useToast();
-    const commissionAmount = (list.budget * (list.commissionRate / 100)).toFixed(2);
-
-    const handlePayment = async (type: 'budget' | 'commission') => {
-        setLoading(type);
-        try {
-            if (type === 'budget') {
-                await payShoppingListBudget(list.id);
-                onUpdate({...list, budgetPaid: true});
-                toast({ title: 'Budget Paid!', description: `GH₵${list.budget.toFixed(2)} sent to agent.` });
-            } else {
-                await payShoppingListCommission(list.id);
-                onUpdate({...list, commissionPaid: true});
-                toast({ title: 'Commission Paid!', description: `GH₵${commissionAmount} sent to agent.` });
-            }
-        } catch (error: any) {
-            toast({ variant: 'destructive', title: 'Payment Failed', description: error.message });
-        } finally {
-            setLoading(null);
-        }
-    };
+    const [dialogOpen, setDialogOpen] = useState(false);
+    const [dialogType, setDialogType] = useState<'budget' | 'commission'>('budget');
+    const { totalCommission, agentCut, adminCut } = calculateCommission(list.budget, list.commissionRate);
 
     const handleDispute = async () => {
         setLoading('dispute');
@@ -159,50 +255,94 @@ function ShopperActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (lis
         }
     };
 
+    const openPaymentDialog = (type: 'budget' | 'commission') => {
+        setDialogType(type);
+        setDialogOpen(true);
+    };
 
     if (list.disputeOpen) {
         return <Badge variant="outline" className="text-orange-600 border-orange-500">Dispute Active</Badge>
     }
 
-    if (list.status === 'Assigned' && !list.budgetPaid) {
+    // Show Pay Budget button if requested and not paid
+    if (list.budgetPayment?.requested && !list.budgetPayment?.paid) {
         return (
+            <>
+            <PaymentDialog 
+                list={list}
+                type={dialogType}
+                open={dialogOpen}
+                onOpenChange={setDialogOpen}
+                onSuccess={() => onUpdate({ ...list, budgetPayment: { ...(list.budgetPayment as any), paid: true } })}
+            />
             <TooltipProvider>
                 <Tooltip>
                     <TooltipTrigger asChild>
-                        <Button size="sm" onClick={() => handlePayment('budget')} disabled={loading === 'budget'}>
-                            {loading === 'budget' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            <DollarSign className="mr-2 h-4 w-4"/>
+                        <Button size="sm" onClick={() => openPaymentDialog('budget')}>
+                            <CreditCard className="mr-2 h-4 w-4"/>
                             Pay Budget
                         </Button>
                     </TooltipTrigger>
                     <TooltipContent>
-                        <p>Pay agent GH₵{list.budget.toFixed(2)} to start shopping.</p>
+                        <p>Agent has requested payment of GH₵{list.budget.toFixed(2)}</p>
                     </TooltipContent>
                 </Tooltip>
             </TooltipProvider>
-        )
-    }
-
-    if (list.status === 'Completed' && !list.commissionPaid) {
-         return (
-            <TooltipProvider>
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <Button size="sm" onClick={() => handlePayment('commission')} disabled={loading === 'commission'}>
-                            {loading === 'commission' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            <DollarSign className="mr-2 h-4 w-4"/>
-                            Pay {list.commissionRate}% Commission
-                        </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                        <p>Pay agent a commission of GH₵{commissionAmount}.</p>
-                    </TooltipContent>
-                </Tooltip>
-            </TooltipProvider>
+            </>
         )
     }
     
-    if (list.status === 'Cancelled' && list.budgetPaid && !list.commissionPaid) {
+    // Show waiting for confirmation if paid but not confirmed
+    if (list.budgetPayment?.paid && !list.budgetPayment?.confirmed) {
+        return (
+            <Badge variant="outline" className="text-yellow-600 border-yellow-500">
+                <Hourglass className="mr-2 h-3 w-3" />
+                Awaiting Agent Confirmation
+            </Badge>
+        );
+    }
+
+
+    // Show Pay Commission button if requested and not paid
+    if (list.commissionPayment?.requested && !list.commissionPayment?.paid) {
+         return (
+             <>
+            <PaymentDialog 
+                list={list}
+                type={dialogType}
+                open={dialogOpen}
+                onOpenChange={setDialogOpen}
+                onSuccess={() => onUpdate({ ...list, commissionPayment: { ...(list.commissionPayment as any), paid: true } })}
+            />
+            <TooltipProvider>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Button size="sm" onClick={() => openPaymentDialog('commission')}>
+                             <CreditCard className="mr-2 h-4 w-4"/>
+                            Pay Commission
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                        <p>Pay agent a commission of GH₵{totalCommission.toFixed(2)}.</p>
+                        <p className="text-xs text-muted-foreground">Agent gets GH₵{agentCut.toFixed(2)}, Admin gets GH₵{adminCut.toFixed(2)}</p>
+                    </TooltipContent>
+                </Tooltip>
+            </TooltipProvider>
+             </>
+        )
+    }
+    
+    // Show waiting for confirmation if paid but not confirmed
+    if (list.commissionPayment?.paid && !list.commissionPayment?.confirmed) {
+        return (
+            <Badge variant="outline" className="text-yellow-600 border-yellow-500">
+                <Hourglass className="mr-2 h-3 w-3" />
+                Awaiting Agent Confirmation
+            </Badge>
+        );
+    }
+    
+    if (list.status === 'Cancelled' && list.budgetPayment?.paid && !list.commissionPayment?.paid) {
         return (
             <TooltipProvider>
                 <Tooltip>
@@ -225,7 +365,7 @@ function ShopperActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (lis
         <Badge
             className={cn(
                 'text-xs whitespace-nowrap',
-                list.status === 'Completed' && list.commissionPaid && 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-200',
+                list.status === 'Completed' && list.commissionPayment?.confirmed && 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-200',
                 list.status === 'In Progress' && 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200',
                 list.status === 'Pending' && 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-200',
                 list.status === 'Cancelled' && 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-200',
@@ -233,7 +373,7 @@ function ShopperActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (lis
                 "border-transparent"
             )}
         >
-            {list.status === 'Completed' && list.commissionPaid ? 'Paid & Completed' : list.status}
+            {list.status === 'Completed' && list.commissionPayment?.confirmed ? 'Paid & Completed' : list.status}
         </Badge>
     )
 }
@@ -303,7 +443,7 @@ export function ShoppingLists({
                                 {formatDate(list.createdAt)}
                             </span>
                             {isAgentView ? (
-                                <StatusSelector list={list} onStatusUpdate={handleListUpdate} />
+                                <AgentActions list={list} onUpdate={handleListUpdate} />
                             ) : (
                                 <ShopperActions list={list} onUpdate={handleListUpdate} />
                             )}
@@ -344,19 +484,28 @@ export function ShoppingLists({
                                 {isAgentView ? list.shopperName : list.agentName || 'Unassigned'}
                             </span>
                            </p>
-                            {isAgentView && (
-                                <div className="text-sm text-muted-foreground">
-                                    Payment: 
-                                    <Badge variant={list.budgetPaid ? "default" : "outline"} className={cn(list.budgetPaid ? "bg-green-100 text-green-800" : "bg-yellow-100 text-yellow-800", "ml-2 border-transparent")}>
-                                        {list.budgetPaid ? 'Budget Received' : 'Awaiting Budget'}
-                                    </Badge>
-                                </div>
-                            )}
+                           {isAgentView && list.budgetPayment?.proofUrl && (
+                                <a href={list.budgetPayment.proofUrl} target="_blank" rel="noopener noreferrer">
+                                <Button variant="outline" size="sm">
+                                    <Eye className="mr-2 h-4 w-4" />
+                                    View Budget Proof
+                                </Button>
+                                </a>
+                           )}
+                           {isAgentView && list.commissionPayment?.proofUrl && (
+                                <a href={list.commissionPayment.proofUrl} target="_blank" rel="noopener noreferrer">
+                                <Button variant="outline" size="sm">
+                                    <Eye className="mr-2 h-4 w-4" />
+                                    View Commission Proof
+                                </Button>
+                                </a>
+                           )}
                         </div>
                          <Table>
                             <TableHeader>
                                 <TableRow>
                                 <TableHead>Item</TableHead>
+                                <TableHead>Commission ({list.commissionRate}%)</TableHead>
                                 <TableHead className="text-center">Qty</TableHead>
                                 <TableHead className="text-right">Price</TableHead>
                                 <TableHead className="text-right">Total</TableHead>
@@ -366,11 +515,15 @@ export function ShoppingLists({
                                 {list.items.map(item => {
                                     const quantity = item.quantity || 0;
                                     const price = item.price || 0;
+                                    const { totalCommission } = calculateCommission(price * quantity, list.commissionRate);
                                     return (
                                     <TableRow key={item.id}>
                                         <TableCell>
                                             <p className="font-semibold">{item.name}</p>
                                             {item.description && <p className="text-xs text-muted-foreground">{item.description}</p>}
+                                        </TableCell>
+                                        <TableCell>
+                                            GH₵{totalCommission.toFixed(2)}
                                         </TableCell>
                                         <TableCell className="text-center">{quantity}</TableCell>
                                         <TableCell className="text-right">GH₵{price.toFixed(2)}</TableCell>

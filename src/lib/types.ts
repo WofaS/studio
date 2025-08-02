@@ -21,11 +21,28 @@ export type ShoppingList = {
   budget: number;
   status: 'Pending' | 'Assigned' | 'In Progress' | 'Completed' | 'Cancelled';
   createdAt: Timestamp | number;
-  commissionRate: number; // e.g., 10 for 10%
+  commissionRate: number; // e.g., 25 for 25%
+
+  // Payment Flow States
+  budgetPayment?: {
+    requested: boolean;
+    paid: boolean;
+    proofUrl?: string;
+    confirmed: boolean;
+  };
+  commissionPayment?: {
+    requested: boolean;
+    paid: boolean;
+    proofUrl?: string;
+    confirmed: boolean;
+  };
+
+  // Legacy fields - will be deprecated but kept for compatibility
   budgetPaid: boolean;
   commissionPaid: boolean;
   disputeOpen: boolean;
 };
+
 
 // This can be used for the agent and admin transaction views later
 export type Transaction = {

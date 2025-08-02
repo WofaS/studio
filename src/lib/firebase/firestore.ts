@@ -34,9 +34,11 @@ export async function createShoppingList(listData: Omit<ShoppingList, 'id' | 'cr
     const listsCol = collection(db, 'lists');
     const docRef = await addDoc(listsCol, {
         ...listData,
-        commissionRate: 10, // Default 10% commission
-        budgetPaid: false,
-        commissionPaid: false,
+        commissionRate: 25, // Set commission to 25%
+        budgetPaid: false, // Legacy
+        commissionPaid: false, // Legacy
+        budgetPayment: { requested: false, paid: false, confirmed: false },
+        commissionPayment: { requested: false, paid: false, confirmed: false },
         disputeOpen: false,
         createdAt: serverTimestamp()
     });
@@ -50,7 +52,6 @@ export async function updateShoppingList(listId: string, data: Partial<ShoppingL
 
 export async function updateShoppingListStatus(listId: string, status: ShoppingList['status']) {
     const listRef = doc(db, 'lists', listId);
-    // If cancelling, and budget has been paid, open a dispute automatically.
     const listSnap = await getDoc(listRef);
     if (!listSnap.exists()) {
         console.error(`List with id ${listId} does not exist.`);
@@ -60,7 +61,7 @@ export async function updateShoppingListStatus(listId: string, status: ShoppingL
 
     const updateData: Partial<ShoppingList> = { status };
 
-    if (status === 'Cancelled' && listData.budgetPaid && !listData.commissionPaid) {
+    if (status === 'Cancelled' && listData.budgetPayment?.paid && !listData.commissionPayment?.paid) {
         updateData.disputeOpen = true;
     }
 
@@ -181,14 +182,38 @@ export async function acceptShoppingList(listId: string, agentId: string, agentN
 
 // ===== PAYMENT & DISPUTE FUNCTIONS =====
 
-export async function payShoppingListBudget(listId: string) {
+export async function requestPayment(listId: string, type: 'budget' | 'commission') {
     const listRef = doc(db, 'lists', listId);
-    await updateDoc(listRef, { budgetPaid: true });
+    const key = type === 'budget' ? 'budgetPayment.requested' : 'commissionPayment.requested';
+    await updateDoc(listRef, { [key]: true });
 }
 
-export async function payShoppingListCommission(listId: string) {
+export async function submitPaymentProof(listId: string, type: 'budget' | 'commission', proofImage: File) {
+    const proofUrl = await uploadFile(proofImage, `paymentProofs/${listId}`);
     const listRef = doc(db, 'lists', listId);
-    await updateDoc(listRef, { commissionPaid: true });
+    const budgetKey = 'budgetPayment.paid';
+    const proofKey = 'budgetPayment.proofUrl';
+    const commissionKey = 'commissionPayment.paid';
+    
+    if (type === 'budget') {
+        await updateDoc(listRef, { 
+            [budgetKey]: true,
+            [proofKey]: proofUrl,
+            budgetPaid: true // legacy
+        });
+    } else {
+        await updateDoc(listRef, { 
+            [commissionKey]: true,
+            'commissionPayment.proofUrl': proofUrl,
+            commissionPaid: true // legacy
+        });
+    }
+}
+
+export async function confirmPayment(listId: string, type: 'budget' | 'commission') {
+    const listRef = doc(db, 'lists', listId);
+    const key = type === 'budget' ? 'budgetPayment.confirmed' : 'commissionPayment.confirmed';
+    await updateDoc(listRef, { [key]: true });
 }
 
 export async function raiseDispute(listId: string) {
