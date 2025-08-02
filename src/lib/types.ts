@@ -51,6 +51,13 @@ export type Dispute = {
   resolution?: string;
 };
 
+export type Rating = {
+  rating: number;
+  comment?: string;
+  from: 'Shopper' | 'Agent';
+  createdAt: Timestamp;
+}
+
 export type ShoppingList = {
   id: string;
   listName: string;
@@ -69,6 +76,9 @@ export type ShoppingList = {
   
   disputeOpen: boolean; // Keep for legacy queries and simple filtering
   dispute?: Dispute;
+
+  shopperHasRated?: boolean;
+  agentHasRated?: boolean;
 
   // Legacy fields for compatibility - will be phased out
   budgetPaid: boolean;
@@ -142,6 +152,10 @@ export interface UserProfile {
   role: 'Shopper' | 'Agent' | 'Admin';
   verified: boolean;
   createdAt: Timestamp;
+  rating?: {
+    average: number;
+    count: number;
+  };
 }
 
 export type Notification = {

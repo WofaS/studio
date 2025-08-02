@@ -22,7 +22,7 @@ import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from './ui/button';
-import { Check, DollarSign, HelpCircle, Hourglass, Loader2, Pencil, ShieldAlert, Trash2, Send, CreditCard, Eye, MessageSquare, ReceiptText } from 'lucide-react';
+import { Check, DollarSign, HelpCircle, Hourglass, Loader2, Pencil, ShieldAlert, Trash2, Send, CreditCard, Eye, MessageSquare, ReceiptText, Star } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -42,12 +42,13 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { updateShoppingListStatus, confirmPayment } from '@/lib/firebase/firestore';
+import { updateShoppingListStatus, confirmPayment, submitRating } from '@/lib/firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { PaymentDialog } from './payment-dialog';
 import { RequestPaymentDialog } from './request-payment-dialog';
 import { DisputeDialog } from './dispute-dialog';
 import { DisputeCenter } from './dispute-center';
+import { RatingDialog } from './rating-dialog';
 
 
 type ShoppingListsProps = {
@@ -75,6 +76,40 @@ function calculateCommission(budget: number, rate: number) {
     const adminCut = totalCommission * 0.25;
     const agentCut = totalCommission * 0.75;
     return { totalCommission, adminCut, agentCut };
+}
+
+function RatingButton({ list, onUpdate }: { list: ShoppingList; onUpdate: (list: ShoppingList) => void }) {
+    const [ratingOpen, setRatingOpen] = useState(false);
+    const { toast } = useToast();
+
+    const canRate = list.status === 'Completed' &&
+                    list.budgetPayment?.confirmed &&
+                    list.commissionPayment?.confirmed &&
+                    !list.dispute;
+
+    if (!canRate) return null;
+
+    const handleRatingSuccess = () => {
+        toast({ title: "Rating Submitted!", description: "Thank you for your feedback." });
+        onUpdate({ ...list, agentHasRated: true }); // Assuming agent is the one rating here
+    }
+
+    return (
+        <>
+            <RatingDialog
+                list={list}
+                open={ratingOpen}
+                onOpenChange={setRatingOpen}
+                onSuccess={handleRatingSuccess}
+            />
+            {!list.agentHasRated && (
+                 <Button size="sm" variant="outline" onClick={() => setRatingOpen(true)}>
+                    <Star className="mr-2 h-4 w-4" />
+                    Rate Shopper
+                </Button>
+            )}
+        </>
+    );
 }
 
 
@@ -188,6 +223,7 @@ function AgentActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (list:
 
     return (
         <div className="flex items-center gap-2">
+            <RatingButton list={list} onUpdate={onUpdate} />
             <Badge variant="outline" className="text-xs">
                 {statusText}
             </Badge>
@@ -261,23 +297,54 @@ function StatusSelector({ list, onStatusUpdate }: { list: ShoppingList, onStatus
 }
 
 function ShopperActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (list: ShoppingList) => void}) {
-    const [dialogOpen, setDialogOpen] = useState(false);
+    const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
     const [dialogType, setDialogType] = useState<'budget' | 'commission'>('budget');
     const [disputeDialogOpen, setDisputeDialogOpen] = useState(false);
+    const [ratingDialogOpen, setRatingDialogOpen] = useState(false);
+
+    const { toast } = useToast();
     const { totalCommission, agentCut, adminCut } = calculateCommission(list.budget, list.commissionRate);
 
     const openPaymentDialog = (type: 'budget' | 'commission') => {
         setDialogType(type);
-        setDialogOpen(true);
+        setPaymentDialogOpen(true);
     };
 
-    const handleSuccess = (type: 'budget' | 'commission') => {
+    const handlePaymentSuccess = (type: 'budget' | 'commission') => {
         const paymentKey = type === 'budget' ? 'budgetPayment' : 'commissionPayment';
         onUpdate({ ...list, [paymentKey]: { ...(list as any)[paymentKey], paid: true } });
     }
     
+    const handleRatingSuccess = () => {
+        toast({ title: "Rating Submitted!", description: "Thank you for your feedback." });
+        onUpdate({ ...list, shopperHasRated: true });
+    }
+
+    const canRate = list.status === 'Completed' &&
+                    list.budgetPayment?.confirmed &&
+                    list.commissionPayment?.confirmed &&
+                    !list.shopperHasRated &&
+                    !list.dispute;
+
     if (list.dispute) {
         return <Badge variant="outline" className="text-orange-600 border-orange-500">{list.dispute.status}</Badge>
+    }
+
+    if (canRate) {
+        return (
+            <>
+                <RatingDialog
+                    list={list}
+                    open={ratingDialogOpen}
+                    onOpenChange={setRatingDialogOpen}
+                    onSuccess={handleRatingSuccess}
+                />
+                <Button size="sm" variant="outline" onClick={() => setRatingDialogOpen(true)}>
+                    <Star className="mr-2 h-4 w-4" />
+                    Rate Agent
+                </Button>
+            </>
+        )
     }
 
     if (!list.dispute) {
@@ -287,9 +354,9 @@ function ShopperActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (lis
                 <PaymentDialog 
                     list={list}
                     type="budget"
-                    open={dialogOpen}
-                    onOpenChange={setDialogOpen}
-                    onSuccess={() => handleSuccess('budget')}
+                    open={paymentDialogOpen}
+                    onOpenChange={setPaymentDialogOpen}
+                    onSuccess={() => handlePaymentSuccess('budget')}
                 />
                 <TooltipProvider>
                     <Tooltip>
@@ -323,9 +390,9 @@ function ShopperActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (lis
                 <PaymentDialog 
                     list={list}
                     type="commission"
-                    open={dialogOpen}
-                    onOpenChange={setDialogOpen}
-                    onSuccess={() => handleSuccess('commission')}
+                    open={paymentDialogOpen}
+                    onOpenChange={setPaymentDialogOpen}
+                    onSuccess={() => handlePaymentSuccess('commission')}
                 />
                 <TooltipProvider>
                     <Tooltip>

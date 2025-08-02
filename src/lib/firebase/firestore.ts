@@ -1,11 +1,8 @@
 
 
-
-
-
-import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp, arrayUnion, runTransaction, getDoc, writeBatch } from "firebase/firestore";
+import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp, arrayUnion, runTransaction, getDoc, writeBatch, increment } from "firebase/firestore";
 import { app } from "./config";
-import type { ShoppingList, SupportTicket, ChatMessage, UserProfile, TicketResponse, Notification, AgentPaymentDetails, ShopperPaymentProof, DisputeMessage } from "@/lib/types";
+import type { ShoppingList, SupportTicket, ChatMessage, UserProfile, TicketResponse, Notification, AgentPaymentDetails, ShopperPaymentProof, DisputeMessage, Rating } from "@/lib/types";
 import { uploadFileWithProgress } from "./storage";
 
 const db = getFirestore(app);
@@ -195,7 +192,7 @@ export async function acceptShoppingList(listId: string, agentId: string, agentN
     });
 }
 
-// ===== PAYMENT & DISPUTE FUNCTIONS =====
+// ===== PAYMENT, RATING & DISPUTE FUNCTIONS =====
 
 export async function requestPayment(listId: string, type: 'budget' | 'commission', details: AgentPaymentDetails) {
     const listRef = doc(db, 'lists', listId);
@@ -244,6 +241,52 @@ export async function confirmPayment(listId: string, type: 'budget' | 'commissio
     const key = type === 'budget' ? 'budgetPayment.confirmed' : 'commissionPayment.confirmed';
     await updateDoc(listRef, { [key]: true });
 }
+
+export async function submitRating(listId: string, fromRole: 'Shopper' | 'Agent', ratingData: Omit<Rating, 'from' | 'createdAt'>) {
+    const listRef = doc(db, 'lists', listId);
+
+    await runTransaction(db, async (transaction) => {
+        const listDoc = await transaction.get(listRef);
+        if (!listDoc.exists()) {
+            throw new Error("List does not exist.");
+        }
+        const listData = listDoc.data() as ShoppingList;
+
+        const isShopperRating = fromRole === 'Shopper';
+        const userToRateId = isShopperRating ? listData.agentId : listData.shopperId;
+        if (!userToRateId) throw new Error("Could not find user to rate.");
+
+        const ratingField = isShopperRating ? 'shopperHasRated' : 'agentHasRated';
+        if (listData[ratingField]) {
+            throw new Error("You have already rated for this transaction.");
+        }
+
+        const userToRateRef = doc(db, 'users', userToRateId);
+        const userToRateDoc = await transaction.get(userToRateRef);
+        const userToRateData = userToRateDoc.exists() ? userToRateDoc.data() as UserProfile : null;
+        
+        const oldRating = userToRateData?.rating?.average ?? 0;
+        const oldRatingCount = userToRateData?.rating?.count ?? 0;
+        const newRatingCount = oldRatingCount + 1;
+        const newAverageRating = ((oldRating * oldRatingCount) + ratingData.rating) / newRatingCount;
+
+        // Update the user's average rating
+        transaction.set(userToRateRef, {
+            rating: {
+                average: newAverageRating,
+                count: increment(1)
+            }
+        }, { merge: true });
+
+        // Update the list to show that a rating has been submitted
+        transaction.update(listRef, { [ratingField]: true });
+
+        // Save the rating details in a subcollection for history
+        const ratingRef = doc(collection(db, 'lists', listId, 'ratings'));
+        transaction.set(ratingRef, { ...ratingData, from: fromRole, createdAt: Timestamp.now() });
+    });
+}
+
 
 export async function raiseDispute(listId: string, reason: string, raisedBy: 'Shopper' | 'Agent') {
     const listRef = doc(db, 'lists', listId);
@@ -356,7 +399,6 @@ export function getDisputedLists(
   onError: (error: Error) => void
 ) {
   const listsCol = collection(db, 'lists');
-  // Query for documents where the 'dispute' field exists. This will fetch both open and resolved disputes.
   const q = query(
     listsCol,
     where('dispute', '!=', null),

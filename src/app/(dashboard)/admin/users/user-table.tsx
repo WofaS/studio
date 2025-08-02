@@ -1,4 +1,5 @@
 
+
 'use client';
 import { useState } from 'react';
 import type { UserProfile } from '@/lib/types';
@@ -22,7 +23,7 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, ShieldCheck } from 'lucide-react';
+import { Loader2, ShieldCheck, Star } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { format } from 'date-fns';
 import { updateUserVerification } from '@/lib/firebase/firestore';
@@ -138,6 +139,7 @@ export function UserManagementTable({ users: initialUsers }: UserManagementTable
         <TableRow>
           <TableHead>User</TableHead>
           <TableHead>Email</TableHead>
+          <TableHead>Rating</TableHead>
           <TableHead>Role</TableHead>
           <TableHead>Joined</TableHead>
           <TableHead className="text-center">Verified</TableHead>
@@ -159,6 +161,17 @@ export function UserManagementTable({ users: initialUsers }: UserManagementTable
               </div>
             </TableCell>
             <TableCell>{u.email}</TableCell>
+            <TableCell>
+                {u.rating ? (
+                    <div className="flex items-center gap-1">
+                        <Star className="w-4 h-4 text-yellow-400 fill-yellow-400" />
+                        <span className="font-semibold">{u.rating.average.toFixed(1)}</span>
+                        <span className="text-xs text-muted-foreground">({u.rating.count})</span>
+                    </div>
+                ) : (
+                    <span className="text-xs text-muted-foreground">No ratings</span>
+                )}
+            </TableCell>
             <TableCell>
                 <div className="flex items-center gap-2">
                     {loadingStates[u.uid]?.role ? (
