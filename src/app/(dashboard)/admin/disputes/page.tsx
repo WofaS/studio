@@ -1,5 +1,4 @@
 
-
 'use client';
 import {
   Card,
@@ -11,7 +10,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { useState, useEffect } from 'react';
 import type { ShoppingList } from '@/lib/types';
-import { getDisputedLists, resolveDispute } from '@/lib/firebase/firestore';
+import { resolveDispute } from '@/lib/firebase/firestore';
+import { getAdminAllShoppingLists } from '@/lib/firebase/admin-firestore';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -23,9 +23,8 @@ import { cn } from '@/lib/utils';
 
 function formatDate(timestamp: ShoppingList['createdAt']) {
     if (!timestamp) return 'N/A';
-    const date = typeof timestamp === 'number' 
-        ? new Date(timestamp) 
-        : (timestamp as any).toDate();
+    // Timestamps from admin-firestore are already numbers
+    const date = new Date(timestamp);
     return format(date, "MMM d, yyyy");
 }
 
@@ -36,24 +35,26 @@ export default function DisputesPage() {
   const [loading, setLoading] = useState(true);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
 
-  useEffect(() => {
+  const fetchDisputes = async () => {
     setLoading(true);
-    const unsubscribe = getDisputedLists(
-        (disputedLists) => {
-            setDisputes(disputedLists);
-            setLoading(false);
-        },
-        (err) => {
-            console.error("Error fetching disputes:", err);
-            toast({
-                variant: 'destructive',
-                title: 'Error fetching disputes',
-                description: err.message
-            });
-            setLoading(false);
-        }
-    );
-    return () => unsubscribe();
+    try {
+        const allLists = await getAdminAllShoppingLists();
+        const disputedLists = allLists.filter(list => list.disputeOpen);
+        setDisputes(disputedLists);
+    } catch (err: any) {
+        console.error("Error fetching disputes:", err);
+        toast({
+            variant: 'destructive',
+            title: 'Error fetching disputes',
+            description: err.message
+        });
+    } finally {
+        setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    fetchDisputes();
   }, [toast]);
   
   const handleResolve = async (listId: string) => {
@@ -61,7 +62,8 @@ export default function DisputesPage() {
     try {
         await resolveDispute(listId, "Resolved by Admin.");
         toast({ title: 'Dispute Resolved', description: 'The dispute has been marked as resolved.'});
-        // The realtime listener will update the UI.
+        // Refetch the disputes to update the UI
+        await fetchDisputes();
     } catch(error: any) {
         toast({ variant: 'destructive', title: 'Error Resolving Dispute', description: error.message });
     } finally {
@@ -115,7 +117,7 @@ export default function DisputesPage() {
                               {list.dispute?.status}
                             </Badge>
                         </TableCell>
-                        <TableCell>{formatDate(list.dispute?.createdAt)}</TableCell>
+                        <TableCell>{list.dispute?.createdAt ? formatDate(list.dispute.createdAt) : 'N/A'}</TableCell>
                         <TableCell className="text-right">
                            <Button 
                              variant="outline"
