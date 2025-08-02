@@ -3,62 +3,109 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // Helper functions
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isOwner(userId) {
-      return request.auth.uid == userId;
-    }
-    
+  
+    // Helper function to check for Admin role
     function isAdmin() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
     }
+    
+    // Helper function to check if a user is an Agent
+    function isAgent() {
+        return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Agent';
+    }
+    
+    // Helper function to check if a user is verified
+    function isVerified() {
+        return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.verified == true;
+    }
 
-    // Collection Rules
+    // ===== User Profiles =====
     match /users/{userId} {
-      // Users can read their own profile, Admins can read any.
-      allow read: if isOwner(userId) || isAdmin();
-      // Users can create their own profile upon signup.
-      allow create: if isOwner(userId);
-      // Users can only update their own profile.
-      allow update: if isOwner(userId);
+      // Any authenticated user can read any profile (to see names, etc.)
+      allow read: if request.auth != null;
+      
+      // A user can create their own profile
+      allow create: if request.auth.uid == userId;
+      
+      // A user can update their own non-critical info.
+      // Admins can update any user's role and verification status.
+      allow update: if request.auth.uid == userId && !(request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'verified']))
+                   || isAdmin();
     }
     
+    // ===== Shopping Lists =====
     match /lists/{listId} {
-        // Shopper can manage their own list. Agent can manage their assigned list. Admin can read all.
-        allow read, write: if (isOwner(resource.data.shopperId) || isOwner(resource.data.agentId) || isAdmin());
-        // Any signed in user can create a list.
-        allow create: if isSignedIn();
-    }
-
-    match /chats/{listId}/{document=**} {
-        // Only involved parties in a shopping list can read/write to its chat.
-        allow read, write: if get(/databases/$(database)/documents/lists/$(listId)).data.shopperId == request.auth.uid ||
-                               get(/databases/$(database)/documents/lists/$(listId)).data.agentId == request.auth.uid ||
-                               isAdmin();
-    }
-
-    match /disputes/{listId}/{document=**} {
-        // Only involved parties in a shopping list can read/write to its dispute chat.
-        allow read, write: if get(/databases/$(database)/documents/lists/$(listId)).data.shopperId == request.auth.uid ||
-                               get(/databases/$(database)/documents/lists/$(listId)).data.agentId == request.auth.uid ||
-                               isAdmin();
+      // Read access:
+      // - Admins can read anything.
+      // - The shopper of the list can read it.
+      // - The assigned agent can read it.
+      // - Any verified agent can read pending lists.
+      allow read: if isAdmin()
+                  || request.auth.uid == resource.data.shopperId
+                  || request.auth.uid == resource.data.agentId
+                  || (resource.data.status == 'Pending' && isAgent() && isVerified());
+                  
+      // Create access: Shopper can create a list for themselves
+      allow create: if request.auth.uid == request.resource.data.shopperId;
+      
+      // Update access:
+      // - Admins can update anything.
+      // - Shopper can update their own list only if status is 'Pending'.
+      // - Assigned agent can update the list (e.g., change status, request payment)
+      allow update: if isAdmin()
+                    || (request.auth.uid == resource.data.shopperId && resource.data.status == 'Pending')
+                    || (request.auth.uid == resource.data.agentId);
+      
+      // Delete access: Shopper can delete their list only if status is 'Pending'
+      allow delete: if request.auth.uid == resource.data.shopperId && resource.data.status == 'Pending';
     }
     
-    match /notifications/{notificationId} {
-        // Users can only read or update their own notifications.
-        allow read, update: if isOwner(resource.data.recipientId);
-        // Only the system (via admin SDK) can create notifications.
-        allow create: if false;
+    // ===== Chat Messages =====
+    match /chats/{listId}/messages/{messageId} {
+        function getList() {
+            return get(/databases/$(database)/documents/lists/$(listId)).data;
+        }
+    
+      // Read/Write access:
+      // - Admin, the list's shopper, or the list's agent
+      allow read, write: if isAdmin() 
+                         || request.auth.uid == getList().shopperId
+                         || request.auth.uid == getList().agentId;
     }
 
-    match /tickets/{ticketId}/{document=**} {
-      // As requested, this allows anyone (authenticated or not) to read and write to tickets.
-      // This is not secure for production.
-      allow read, write: if true;
+    // ===== Support Tickets =====
+    match /tickets/{ticketId} {
+      // Read access: Admins or the ticket owner.
+      allow read: if isAdmin() || request.auth.uid == resource.data.userId;
+      
+      // Create access: Any authenticated user can create a ticket for themselves.
+      allow create: if request.auth.uid == request.resource.data.userId;
+      
+      // Update access (for replies and status changes): Admins or the ticket owner.
+      allow update: if isAdmin() || request.auth.uid == resource.data.userId;
     }
+    
+    // ===== Notifications =====
+    match /notifications/{notificationId} {
+      // Read, Update (for marking as read): Only the recipient.
+      allow read, update: if request.auth.uid == resource.data.recipientId;
+      // Notifications are created by the server, not directly by clients.
+      allow create: if false; 
+      allow delete: if false;
+    }
+
+    // ===== Dispute Messages =====
+     match /disputes/{listId}/messages/{messageId} {
+        function getListForDispute() {
+            return get(/databases/$(database)/documents/lists/$(listId)).data;
+        }
+
+      // Read/Write access for dispute messages:
+      // - Admin, the list's shopper, or the list's agent
+      allow read, write: if isAdmin() 
+                         || request.auth.uid == getListForDispute().shopperId
+                         || request.auth.uid == getListForDispute().agentId;
+    }
+
   }
 }
