@@ -2,71 +2,70 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // Helper functions to make rules clearer
+    
     function isAuth() {
       return request.auth != null;
     }
-
+    
     function isAdmin() {
+      // Check for the 'Admin' role in the user's custom claims.
+      // This is the secure way to check for admin privileges.
       return isAuth() && request.auth.token.role == 'Admin';
     }
 
-    function isOwner(userId) {
-      return isAuth() && request.auth.uid == userId;
-    }
-    
-    function isAgent() {
-        return isAuth() && request.auth.token.role == 'Agent';
-    }
-
-    // USERS: Users can read/update their own data. Admins can read/update any user.
     match /users/{userId} {
-      allow read, update: if isOwner(userId) || isAdmin();
-      allow create: if isAuth();
+      // Users can read/write their own profile. Admins can manage any user.
+      allow read, write: if isAuth() && (request.auth.uid == userId || isAdmin());
     }
 
-    // LISTS: Defines access control for shopping lists.
     match /lists/{listId} {
-      allow read: if isOwner(resource.data.shopperId) || request.auth.uid == resource.data.agentId || isAdmin();
+      allow get: if isAuth() && (resource.data.shopperId == request.auth.uid || resource.data.agentId == request.auth.uid || isAdmin());
+      allow list: if isAuth() && (isAdmin() || request.query.where.shopperId == request.auth.uid || request.query.where.agentId == request.auth.uid || request.query.where.disputeOpen == true);
       
-      allow create: if isOwner(request.resource.data.shopperId);
-
-      allow update: if 
-        // Admin can update anything
-        isAdmin() ||
-        // Shopper can update ONLY if the list is still 'Pending'
-        (isOwner(resource.data.shopperId) && resource.data.status == 'Pending') ||
-        // Agent can accept a pending job
-        (isAgent() && resource.data.status == 'Pending' && request.resource.data.agentId == request.auth.uid) ||
-        // Assigned Agent can update (e.g., change status)
-        (request.auth.uid == resource.data.agentId);
-
-      allow delete: if isOwner(resource.data.shopperId) && resource.data.status == 'Pending';
-
-      // CHAT: Messages are scoped to a shopping list
-      match /messages/{messageId} {
-        allow read, create: if 
-          isOwner(get(/databases/$(database)/documents/lists/$(listId)).data.shopperId) || 
-          request.auth.uid == get(/databases/$(database)/documents/lists/$(listId)).data.agentId ||
-          isAdmin();
-      }
-    }
-    
-    // TICKETS: Can be read/updated by owner or admin. Any authenticated user can create.
-    match /tickets/{ticketId} {
-      allow read, update: if isOwner(resource.data.userId) || isAdmin();
       allow create: if isAuth();
+      
+      allow update: if isAuth() && (
+        // Shopper can edit/cancel if list is pending
+        (resource.data.shopperId == request.auth.uid && resource.data.status == 'Pending') ||
+        // Assigned agent can update status
+        (resource.data.agentId == request.auth.uid) ||
+        // Any agent can accept a pending job
+        (resource.data.status == 'Pending' && request.resource.data.agentId == request.auth.uid) ||
+        // Shopper can raise a dispute
+        (resource.data.shopperId == request.auth.uid) ||
+        // Admin can do anything
+        isAdmin()
+      );
+      
+      allow delete: if isAuth() && resource.data.shopperId == request.auth.uid && resource.data.status == 'Pending';
+    }
+
+    match /chats/{listId}/{messageId} {
+      // Only the shopper, agent, or an admin can access chat messages.
+      // This reads the associated shopping list document to verify permissions.
+      allow read, write: if isAuth() && (
+        get(/databases/$(database)/documents/lists/$(listId)).data.shopperId == request.auth.uid || 
+        get(/databases/$(database)/documents/lists/$(listId)).data.agentId == request.auth.uid ||
+        isAdmin()
+      );
     }
     
-    // NOTIFICATIONS: Can only be read by the recipient.
+    match /tickets/{ticketId} {
+      // Any authenticated user can create a ticket.
+      allow create: if isAuth();
+      
+      // Admins can read all tickets. Users can only read their own tickets.
+      allow get: if isAuth() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow list: if isAuth() && (isAdmin() || request.query.where.userId == request.auth.uid);
+
+      // Admins or the ticket owner can update (e.g., add a response or change status).
+      allow update: if isAuth() && (isAdmin() || resource.data.userId == request.auth.uid);
+    }
+    
     match /notifications/{notificationId} {
-        allow read, update: if isOwner(resource.data.recipientId);
-    }
-    
-    // Fallback for chat messages if list document is deleted
-    match /chats/{listId}/messages/{messageId} {
-      allow read, create: if isAdmin(); // Only admins can access orphaned chats
+        // Users can only read notifications sent to them. No one can write directly.
+        allow read: if isAuth() && resource.data.recipientId == request.auth.uid;
+        allow write: if false; // Only backend services can write notifications
     }
   }
 }

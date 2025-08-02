@@ -84,7 +84,7 @@ export default function ManageTicketsPage() {
             return () => unsubscribe();
         });
 
-    }, [toast]); // Run only on mount
+    }, []); // Run only on mount
 
 
   const handleReply = async (ticketId: string, replyText: string, files: FileList | null) => {
