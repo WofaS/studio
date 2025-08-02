@@ -2,6 +2,7 @@
 
 
 
+
 import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp, arrayUnion, runTransaction, getDoc, writeBatch } from "firebase/firestore";
 import { app } from "./config";
 import type { ShoppingList, SupportTicket, ChatMessage, UserProfile, TicketResponse, Notification, AgentPaymentDetails, ShopperPaymentProof, DisputeMessage } from "@/lib/types";
@@ -355,9 +356,10 @@ export function getDisputedLists(
   onError: (error: Error) => void
 ) {
   const listsCol = collection(db, 'lists');
+  // Query for documents where the 'dispute' field exists. This will fetch both open and resolved disputes.
   const q = query(
     listsCol,
-    where('disputeOpen', '==', true),
+    where('dispute', '!=', null),
     orderBy('dispute.createdAt', 'desc')
   );
 

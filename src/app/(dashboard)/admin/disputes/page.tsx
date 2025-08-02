@@ -1,4 +1,5 @@
 
+
 'use client';
 import {
   Card,
@@ -31,7 +32,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 function formatDate(timestamp: ShoppingList['createdAt']) {
     if (!timestamp) return 'N/A';
     // Timestamps from admin-firestore are already numbers
-    const date = new Date(timestamp);
+    const date = new Date(timestamp as number);
     return format(date, "MMM d, yyyy");
 }
 
@@ -163,7 +164,17 @@ export default function DisputesPage() {
   useEffect(() => {
     setLoading(true);
     const unsubscribe = getDisputedLists((disputedLists) => {
-        setAllDisputes(disputedLists);
+        const serializedLists = disputedLists.map(list => {
+            const dispute = list.dispute;
+            if (dispute) {
+                dispute.createdAt = (dispute.createdAt as any)?.seconds ? (dispute.createdAt as any).toMillis() : dispute.createdAt;
+                if (dispute.resolvedAt) {
+                    dispute.resolvedAt = (dispute.resolvedAt as any)?.seconds ? (dispute.resolvedAt as any).toMillis() : dispute.resolvedAt;
+                }
+            }
+            return {...list, dispute};
+        });
+        setAllDisputes(serializedLists);
         setLoading(false);
     }, (err) => {
         console.error("Error fetching disputes:", err);
