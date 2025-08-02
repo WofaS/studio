@@ -120,12 +120,12 @@ export function PaymentDialog({
       onOpenChange(false);
       form.reset();
       setPreview(null);
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error submitting payment:', error);
       toast({
         variant: 'destructive',
         title: 'Submission Failed',
-        description: 'Could not submit your payment proof. Please try again.',
+        description: error.message || 'Could not submit your payment proof. Please try again.',
       });
     } finally {
       setLoading(false);
@@ -164,7 +164,11 @@ export function PaymentDialog({
                   <FormLabel>Select Proof Type</FormLabel>
                    <FormControl>
                     <RadioGroup
-                      onValueChange={field.onChange}
+                      onValueChange={(value) => {
+                          field.onChange(value);
+                          form.setValue('proofValue', ''); // Reset proof value on type change
+                          setPreview(null);
+                      }}
                       defaultValue={field.value}
                       className="grid grid-cols-3 gap-2"
                     >

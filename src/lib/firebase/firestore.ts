@@ -213,23 +213,30 @@ export async function submitPaymentProof(
 ) {
     const listRef = doc(db, 'lists', listId);
     
-    let finalProof = { ...proof };
+    let finalProofValue: string;
 
     if (proof.type === 'image' && typeof proof.value !== 'string') {
         const file = (proof.value as unknown as FileList)[0];
         if (file) {
-            const downloadURL = await uploadFileWithProgress(file, `paymentProofs/${listId}`, onProgress);
-            finalProof.value = downloadURL;
+            finalProofValue = await uploadFileWithProgress(file, `paymentProofs/${listId}`, onProgress);
         } else {
             throw new Error("Image file not provided for upload.");
         }
+    } else {
+        finalProofValue = proof.value as string;
     }
 
     const key = type === 'budget' ? 'budgetPayment' : 'commissionPayment';
 
+    const proofData: ShopperPaymentProof = {
+        type: proof.type,
+        value: finalProofValue,
+        createdAt: Timestamp.now(),
+    }
+
     await updateDoc(listRef, { 
         [`${key}.paid`]: true,
-        [`${key}.shopperProof`]: finalProof,
+        [`${key}.shopperProof`]: proofData,
         ...(type === 'budget' && { budgetPaid: true }), 
         ...(type === 'commission' && { commissionPaid: true }),
     });

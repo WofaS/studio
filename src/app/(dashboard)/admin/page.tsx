@@ -15,11 +15,13 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import type { ShoppingList, UserProfile, SupportTicket as Ticket } from '@/lib/types';
-import { Briefcase, Users, Ticket as TicketIcon, DollarSign } from 'lucide-react';
+import type { ShoppingList, UserProfile } from '@/lib/types';
+import { Briefcase, Users, Ticket as TicketIcon, DollarSign, BarChart3, PieChart, Star } from 'lucide-react';
 import { Suspense } from 'react';
 import { getAdminUsers, getAdminAllTickets, getAdminAllShoppingLists } from '@/lib/firebase/admin-firestore';
 import { cn } from '@/lib/utils';
+import { CommissionChart, ListStatusChart, TopAgentsChart } from './charts';
+import { subMonths, format } from 'date-fns';
 
 
 async function DashboardCards() {
@@ -100,6 +102,85 @@ async function DashboardCards() {
   );
 }
 
+async function AnalyticsCharts() {
+    const lists = await getAdminAllShoppingLists();
+    const users = await getAdminUsers();
+    
+    // Process data for CommissionChart
+    const now = new Date();
+    const monthlyCommissions = Array.from({ length: 6 }).map((_, i) => {
+        const d = subMonths(now, 5 - i);
+        return { month: format(d, 'MMM'), total: 0 };
+    });
+
+    lists.forEach(list => {
+        if (list.status === 'Completed' && list.commissionPayment?.confirmed) {
+            const commission = list.budget * (list.commissionRate / 100);
+            const month = format(new Date(list.commissionPayment.shopperProof?.createdAt as any || list.createdAt), 'MMM');
+            const monthData = monthlyCommissions.find(m => m.month === month);
+            if (monthData) {
+                monthData.total += commission;
+            }
+        }
+    });
+    
+    // Process data for ListStatusChart
+    const statusCounts = lists.reduce((acc, list) => {
+        const status = list.disputeOpen ? 'Disputed' : list.status;
+        acc[status] = (acc[status] || 0) + 1;
+        return acc;
+    }, {} as Record<string, number>);
+
+    const listStatusData = Object.entries(statusCounts).map(([status, count]) => ({
+        status,
+        count,
+        fill: `var(--color-${status.toLowerCase().replace(' ', '')})`
+    }));
+
+    // Process data for TopAgentsChart
+    const topAgentsData = users
+        .filter(user => user.role === 'Agent' && user.rating && user.rating.count > 0)
+        .sort((a, b) => (b.rating?.average ?? 0) - (a.rating?.average ?? 0))
+        .slice(0, 5)
+        .map(agent => ({
+            name: agent.displayName || 'Unknown Agent',
+            rating: agent.rating?.average.toFixed(1)
+        }));
+
+    return (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Card className="lg:col-span-2">
+                 <CardHeader>
+                    <CardTitle className="flex items-center gap-2"><BarChart3 /> Monthly Commission</CardTitle>
+                    <CardDescription>Commission earned from completed jobs over the last 6 months.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <CommissionChart data={monthlyCommissions} />
+                </CardContent>
+            </Card>
+            <Card>
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2"><PieChart /> List Status Distribution</CardTitle>
+                    <CardDescription>A breakdown of all shopping lists by their current status.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <ListStatusChart data={listStatusData} />
+                </CardContent>
+            </Card>
+             <Card>
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2"><Star /> Top Rated Agents</CardTitle>
+                    <CardDescription>The highest-rated agents on the platform based on user feedback.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <TopAgentsChart data={topAgentsData} />
+                </CardContent>
+            </Card>
+        </div>
+    )
+}
+
+
 async function RecentTransactions() {
   const lists = await getAdminAllShoppingLists();
 
@@ -175,6 +256,11 @@ export default function AdminDashboard() {
         }>
             <DashboardCards />
         </Suspense>
+        
+        <Suspense fallback={<Card><CardHeader><CardTitle>Loading analytics...</CardTitle></CardHeader><CardContent><div className="text-center p-8">...</div></CardContent></Card>}>
+          <AnalyticsCharts />
+        </Suspense>
+
         <Suspense fallback={<Card><CardHeader><CardTitle>Loading transactions...</CardTitle></CardHeader><CardContent><div className="text-center p-8">...</div></CardContent></Card>}>
             <RecentTransactions />
         </Suspense>

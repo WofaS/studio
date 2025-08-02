@@ -18,6 +18,7 @@ export type AgentPaymentDetails = {
 export type ShopperPaymentProof = {
   type: 'image' | 'transaction_id' | 'message';
   value: string; // URL for image, or the string for ID/message
+  createdAt?: Timestamp;
 };
 
 export type PaymentLifecycle = {
