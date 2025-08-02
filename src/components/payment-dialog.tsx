@@ -33,6 +33,7 @@ import type { ShoppingList, ShopperPaymentProof } from '@/lib/types';
 import { submitPaymentProof } from '@/lib/firebase/firestore';
 import Image from 'next/image';
 import { Progress } from './ui/progress';
+import { Card } from './ui/card';
 
 
 const paymentSchema = z.object({
@@ -209,31 +210,31 @@ export function PaymentDialog({
                   </FormLabel>
                   <FormControl>
                     <>
-                        {proofType === 'image' && (
-                            <Input
-                                type="file"
-                                accept="image/*"
-                                onChange={handleFileChange}
-                                disabled={loading}
-                            />
-                        )}
-                        {proofType === 'transaction_id' && (
-                             <Input
-                                placeholder="Enter the transaction ID"
-                                onChange={onChange}
-                                {...fieldProps}
-                                disabled={loading}
-                            />
-                        )}
-                         {proofType === 'message' && (
-                             <Textarea
-                                placeholder="Paste the full payment confirmation message here."
-                                rows={4}
-                                onChange={onChange}
-                                {...fieldProps}
-                                disabled={loading}
-                            />
-                        )}
+                      {proofType === 'image' && (
+                          <Input
+                              type="file"
+                              accept="image/*"
+                              onChange={handleFileChange}
+                              disabled={loading}
+                          />
+                      )}
+                      {proofType === 'transaction_id' && (
+                           <Input
+                              placeholder="Enter the transaction ID"
+                              onChange={onChange}
+                              {...fieldProps}
+                              disabled={loading}
+                          />
+                      )}
+                       {proofType === 'message' && (
+                           <Textarea
+                              placeholder="Paste the full payment confirmation message here."
+                              rows={4}
+                              onChange={onChange}
+                              {...fieldProps}
+                              disabled={loading}
+                          />
+                      )}
                     </>
                   </FormControl>
                   <FormMessage />
