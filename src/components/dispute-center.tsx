@@ -64,6 +64,7 @@ export function DisputeCenter({ list, onUpdate }: { list: ShoppingList; onUpdate
     
     const isRaiser = userProfile?.role === list.dispute?.raisedBy;
     const isAdmin = userProfile?.role === 'Admin';
+    const isResolved = list.dispute?.status === 'Resolved';
 
     useEffect(() => {
         let unsubscribe: () => void;
@@ -118,6 +119,7 @@ export function DisputeCenter({ list, onUpdate }: { list: ShoppingList; onUpdate
     
     const formatTimestamp = (timestamp: any) => {
         if (!timestamp) return "sending...";
+        if (typeof timestamp.seconds !== 'number') return "sending...";
         return formatRelative(new Date(timestamp.seconds * 1000), new Date());
     }
 
@@ -136,6 +138,24 @@ export function DisputeCenter({ list, onUpdate }: { list: ShoppingList; onUpdate
             <CardContent className="space-y-6">
                 <DisputeStepper currentStatus={list.dispute.status} />
 
+                {isResolved && list.dispute.resolution && (
+                    <>
+                        <Separator />
+                        <Card className="bg-green-50 dark:bg-green-900/30 border-green-500">
+                            <CardHeader>
+                                <CardTitle className="text-base text-green-800 dark:text-green-200">
+                                    Admin Ruling
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <p className="text-sm text-green-700 dark:text-green-300 whitespace-pre-wrap">
+                                    {list.dispute.resolution}
+                                </p>
+                            </CardContent>
+                        </Card>
+                    </>
+                )}
+
                 <Separator />
 
                 <div className="space-y-4">
@@ -149,7 +169,7 @@ export function DisputeCenter({ list, onUpdate }: { list: ShoppingList; onUpdate
                                 <div className={cn("rounded-lg p-3 max-w-sm", msg.senderId === user?.uid ? "bg-primary text-primary-foreground" : "bg-background", msg.senderRole === 'Admin' && 'bg-yellow-100 dark:bg-yellow-900/50')}>
                                     <p className="text-sm font-semibold">{msg.senderName}</p>
                                     <p className="text-sm break-words">{msg.message}</p>
-                                    <p className="text-xs text-muted-foreground mt-1 text-right">{msg.createdAt ? formatTimestamp(msg.createdAt) : 'sending...'}</p>
+                                    <p className="text-xs text-muted-foreground mt-1 text-right">{formatTimestamp(msg.createdAt)}</p>
                                 </div>
                                 {msg.senderId === user?.uid && <Avatar className="h-8 w-8"><AvatarFallback>You</AvatarFallback></Avatar>}
                             </div>
