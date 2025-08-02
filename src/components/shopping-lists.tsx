@@ -22,7 +22,7 @@ import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from './ui/button';
-import { Check, DollarSign, HelpCircle, Hourglass, Loader2, Pencil, ShieldAlert, Trash2, Send, CreditCard, Eye } from 'lucide-react';
+import { Check, DollarSign, HelpCircle, Hourglass, Loader2, Pencil, ShieldAlert, Trash2, Send, CreditCard, Eye, MessageSquare, ReceiptText } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -42,9 +42,10 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { updateShoppingListStatus, requestPayment, confirmPayment, raiseDispute } from '@/lib/firebase/firestore';
+import { updateShoppingListStatus, confirmPayment, raiseDispute } from '@/lib/firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { PaymentDialog } from './payment-dialog';
+import { RequestPaymentDialog } from './request-payment-dialog';
 
 type ShoppingListsProps = {
   title: string;
@@ -74,28 +75,18 @@ function calculateCommission(budget: number, rate: number) {
 
 
 function AgentActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (list: ShoppingList) => void }) {
-    const [loading, setLoading] = useState<null | 'budget' | 'commission' | 'confirm_budget' | 'confirm_commission'>(null);
+    const [loading, setLoading] = useState<null | 'confirm_budget' | 'confirm_commission'>(null);
     const { toast } = useToast();
     const { totalCommission } = calculateCommission(list.budget, list.commissionRate);
 
-    const handleRequest = async (type: 'budget' | 'commission') => {
-        setLoading(type);
-        try {
-            await requestPayment(list.id, type);
-            onUpdate({
-                ...list,
-                [type === 'budget' ? 'budgetPayment' : 'commissionPayment']: {
-                    ...(list as any)[type === 'budget' ? 'budgetPayment' : 'commissionPayment'],
-                    requested: true,
-                }
-            });
-            toast({ title: 'Request Sent', description: `Shopper has been notified to pay the ${type}.` });
-        } catch (error: any) {
-            toast({ variant: 'destructive', title: 'Request Failed', description: error.message });
-        } finally {
-            setLoading(null);
-        }
+    const [dialogOpen, setDialogOpen] = useState(false);
+    const [dialogType, setDialogType] = useState<'budget' | 'commission'>('budget');
+
+    const openRequestDialog = (type: 'budget' | 'commission') => {
+        setDialogType(type);
+        setDialogOpen(true);
     };
+
 
     const handleConfirm = async (type: 'budget' | 'commission') => {
         setLoading(type === 'budget' ? 'confirm_budget' : 'confirm_commission');
@@ -118,10 +109,19 @@ function AgentActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (list:
 
     if (list.status === 'Assigned' && !list.budgetPayment?.requested) {
         return (
-            <Button size="sm" onClick={() => handleRequest('budget')} disabled={loading === 'budget'}>
-                {loading === 'budget' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+            <>
+            <RequestPaymentDialog
+                list={list}
+                type={dialogType}
+                open={dialogOpen}
+                onOpenChange={setDialogOpen}
+                onSuccess={(updatedList) => onUpdate(updatedList)}
+            />
+            <Button size="sm" onClick={() => openRequestDialog('budget')}>
+                <Send className="mr-2 h-4 w-4" />
                 Request Budget
             </Button>
+            </>
         )
     }
 
@@ -136,11 +136,19 @@ function AgentActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (list:
 
     if (list.status === 'Completed' && list.budgetPayment?.confirmed && !list.commissionPayment?.requested) {
         return (
+            <>
+             <RequestPaymentDialog
+                list={list}
+                type={dialogType}
+                open={dialogOpen}
+                onOpenChange={setDialogOpen}
+                onSuccess={(updatedList) => onUpdate(updatedList)}
+            />
              <TooltipProvider>
                 <Tooltip>
                     <TooltipTrigger asChild>
-                        <Button size="sm" onClick={() => handleRequest('commission')} disabled={loading === 'commission'}>
-                            {loading === 'commission' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                        <Button size="sm" onClick={() => openRequestDialog('commission')}>
+                            <Send className="mr-2 h-4 w-4" />
                             Request Commission
                         </Button>
                     </TooltipTrigger>
@@ -149,6 +157,7 @@ function AgentActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (list:
                     </TooltipContent>
                 </Tooltip>
             </TooltipProvider>
+            </>
         )
     }
     
@@ -260,6 +269,11 @@ function ShopperActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (lis
         setDialogOpen(true);
     };
 
+    const handleSuccess = (type: 'budget' | 'commission') => {
+        const paymentKey = type === 'budget' ? 'budgetPayment' : 'commissionPayment';
+        onUpdate({ ...list, [paymentKey]: { ...(list as any)[paymentKey], paid: true } });
+    }
+
     if (list.disputeOpen) {
         return <Badge variant="outline" className="text-orange-600 border-orange-500">Dispute Active</Badge>
     }
@@ -270,10 +284,10 @@ function ShopperActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (lis
             <>
             <PaymentDialog 
                 list={list}
-                type={dialogType}
+                type="budget"
                 open={dialogOpen}
                 onOpenChange={setDialogOpen}
-                onSuccess={() => onUpdate({ ...list, budgetPayment: { ...(list.budgetPayment as any), paid: true } })}
+                onSuccess={() => handleSuccess('budget')}
             />
             <TooltipProvider>
                 <Tooltip>
@@ -309,10 +323,10 @@ function ShopperActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (lis
              <>
             <PaymentDialog 
                 list={list}
-                type={dialogType}
+                type="commission"
                 open={dialogOpen}
                 onOpenChange={setDialogOpen}
-                onSuccess={() => onUpdate({ ...list, commissionPayment: { ...(list.commissionPayment as any), paid: true } })}
+                onSuccess={() => handleSuccess('commission')}
             />
             <TooltipProvider>
                 <Tooltip>
@@ -377,6 +391,40 @@ function ShopperActions({ list, onUpdate }: { list: ShoppingList, onUpdate: (lis
         </Badge>
     )
 }
+
+function PaymentProofViewer({ proof, type }: { proof: ShoppingList['budgetPayment']['shopperProof'], type: 'Budget' | 'Commission'}) {
+    if (!proof) return null;
+
+    let icon = <ReceiptText className="mr-2 h-4 w-4" />;
+    if (proof.type === 'message') icon = <MessageSquare className="mr-2 h-4 w-4" />;
+    
+    return (
+        <TooltipProvider>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    {proof.type === 'image' ? (
+                        <a href={proof.value} target="_blank" rel="noopener noreferrer">
+                            <Button variant="outline" size="sm">
+                                <Eye className="mr-2 h-4 w-4" />
+                                View {type} Proof
+                            </Button>
+                        </a>
+                    ) : (
+                        <Button variant="outline" size="sm">
+                            {icon}
+                            View {type} Proof
+                        </Button>
+                    )}
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs break-words">
+                    <p className="font-bold capitalize">{proof.type.replace('_', ' ')}</p>
+                    <p>{proof.value}</p>
+                </TooltipContent>
+            </Tooltip>
+        </TooltipProvider>
+    );
+}
+
 
 export function ShoppingLists({
   title,
@@ -477,29 +525,17 @@ export function ShoppingLists({
                         </div>
                     </div>
                     <AccordionContent className="px-4 pt-2 pb-4 bg-background">
-                         <div className="mb-4 flex flex-col md:flex-row md:justify-between">
+                         <div className="mb-4 flex flex-col md:flex-row md:justify-between gap-2">
                            <p className="text-sm text-muted-foreground">
                              {isAgentView ? 'Shopper: ' : 'Agent: '} 
                              <span className="font-medium text-foreground">
                                 {isAgentView ? list.shopperName : list.agentName || 'Unassigned'}
                             </span>
                            </p>
-                           {isAgentView && list.budgetPayment?.proofUrl && (
-                                <a href={list.budgetPayment.proofUrl} target="_blank" rel="noopener noreferrer">
-                                <Button variant="outline" size="sm">
-                                    <Eye className="mr-2 h-4 w-4" />
-                                    View Budget Proof
-                                </Button>
-                                </a>
-                           )}
-                           {isAgentView && list.commissionPayment?.proofUrl && (
-                                <a href={list.commissionPayment.proofUrl} target="_blank" rel="noopener noreferrer">
-                                <Button variant="outline" size="sm">
-                                    <Eye className="mr-2 h-4 w-4" />
-                                    View Commission Proof
-                                </Button>
-                                </a>
-                           )}
+                            <div className="flex gap-2">
+                               {isAgentView && list.budgetPayment?.paid && <PaymentProofViewer proof={list.budgetPayment.shopperProof} type="Budget" />}
+                               {isAgentView && list.commissionPayment?.paid && <PaymentProofViewer proof={list.commissionPayment.shopperProof} type="Commission" />}
+                            </div>
                         </div>
                          <Table>
                             <TableHeader>

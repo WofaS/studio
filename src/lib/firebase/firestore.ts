@@ -2,7 +2,7 @@
 
 import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp, arrayUnion, runTransaction, getDoc, writeBatch } from "firebase/firestore";
 import { app } from "./config";
-import type { ShoppingList, SupportTicket, ChatMessage, UserProfile, TicketResponse, Notification } from "@/lib/types";
+import type { ShoppingList, SupportTicket, ChatMessage, UserProfile, TicketResponse, Notification, AgentPaymentDetails, ShopperPaymentProof } from "@/lib/types";
 import { uploadFileWithProgress } from "./storage";
 
 const db = getFirestore(app);
@@ -35,12 +35,13 @@ export async function createShoppingList(listData: Omit<ShoppingList, 'id' | 'cr
     const docRef = await addDoc(listsCol, {
         ...listData,
         commissionRate: 25, // Set commission to 25%
-        budgetPaid: false, // Legacy
-        commissionPaid: false, // Legacy
         budgetPayment: { requested: false, paid: false, confirmed: false },
         commissionPayment: { requested: false, paid: false, confirmed: false },
         disputeOpen: false,
-        createdAt: serverTimestamp()
+        createdAt: serverTimestamp(),
+        // Legacy fields for safety
+        budgetPaid: false, 
+        commissionPaid: false,
     });
     return docRef.id;
 }
@@ -182,38 +183,49 @@ export async function acceptShoppingList(listId: string, agentId: string, agentN
 
 // ===== PAYMENT & DISPUTE FUNCTIONS =====
 
-export async function requestPayment(listId: string, type: 'budget' | 'commission') {
+export async function requestPayment(listId: string, type: 'budget' | 'commission', details: AgentPaymentDetails) {
     const listRef = doc(db, 'lists', listId);
-    const key = type === 'budget' ? 'budgetPayment.requested' : 'commissionPayment.requested';
-    await updateDoc(listRef, { [key]: true });
+    const key = type === 'budget' ? 'budgetPayment' : 'commissionPayment';
+    
+    await updateDoc(listRef, {
+        [`${key}.requested`]: true,
+        [`${key}.agentPaymentDetails`]: details,
+    });
 }
+
 
 export async function submitPaymentProof(
     listId: string, 
     type: 'budget' | 'commission', 
-    proofImage: File,
+    proof: ShopperPaymentProof,
     onProgress: (progress: number) => void
 ) {
-    const proofUrl = await uploadFileWithProgress(proofImage, `paymentProofs/${listId}`, onProgress);
     const listRef = doc(db, 'lists', listId);
-    const budgetKey = 'budgetPayment.paid';
-    const proofKey = 'budgetPayment.proofUrl';
-    const commissionKey = 'commissionPayment.paid';
     
-    if (type === 'budget') {
-        await updateDoc(listRef, { 
-            [budgetKey]: true,
-            [proofKey]: proofUrl,
-            budgetPaid: true // legacy
-        });
-    } else {
-        await updateDoc(listRef, { 
-            [commissionKey]: true,
-            'commissionPayment.proofUrl': proofUrl,
-            commissionPaid: true // legacy
-        });
+    let finalProof = { ...proof };
+
+    // If it's an image, upload it first and get the URL
+    if (proof.type === 'image' && typeof proof.value !== 'string') {
+        const file = (proof.value as unknown as FileList)[0];
+        if (file) {
+            const downloadURL = await uploadFileWithProgress(file, `paymentProofs/${listId}`, onProgress);
+            finalProof.value = downloadURL;
+        } else {
+            throw new Error("Image file not provided for upload.");
+        }
     }
+
+    const key = type === 'budget' ? 'budgetPayment' : 'commissionPayment';
+
+    await updateDoc(listRef, { 
+        [`${key}.paid`]: true,
+        [`${key}.shopperProof`]: finalProof,
+        // Update legacy fields for compatibility
+        ...(type === 'budget' && { budgetPaid: true }), 
+        ...(type === 'commission' && { commissionPaid: true }),
+    });
 }
+
 
 export async function confirmPayment(listId: string, type: 'budget' | 'commission') {
     const listRef = doc(db, 'lists', listId);

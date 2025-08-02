@@ -10,6 +10,29 @@ export type ShoppingListItem = {
   price: number;
 };
 
+// Agent's payment details provided during a request
+export type AgentPaymentDetails = {
+  momoNumber: string;
+  network: 'MTN' | 'Telecel' | 'AT' | 'G-Money';
+  accountName: string; // The agent's name for confirmation
+};
+
+// Shopper's proof of payment
+export type ShopperPaymentProof = {
+  type: 'image' | 'transaction_id' | 'message';
+  value: string; // URL for image, or the string for ID/message
+};
+
+// Represents one full payment lifecycle (e.g., for budget or commission)
+export type PaymentLifecycle = {
+  requested: boolean; // Agent has requested
+  agentPaymentDetails?: AgentPaymentDetails; // Details provided by agent
+  paid: boolean; // Shopper has submitted proof
+  shopperProof?: ShopperPaymentProof; // The proof submitted by shopper
+  confirmed: boolean; // Agent has confirmed receipt
+};
+
+
 export type ShoppingList = {
   id: string;
   listName: string;
@@ -23,21 +46,11 @@ export type ShoppingList = {
   createdAt: Timestamp | number;
   commissionRate: number; // e.g., 25 for 25%
 
-  // Payment Flow States
-  budgetPayment?: {
-    requested: boolean;
-    paid: boolean;
-    proofUrl?: string;
-    confirmed: boolean;
-  };
-  commissionPayment?: {
-    requested: boolean;
-    paid: boolean;
-    proofUrl?: string;
-    confirmed: boolean;
-  };
+  // New structured payment flow
+  budgetPayment?: PaymentLifecycle;
+  commissionPayment?: PaymentLifecycle;
 
-  // Legacy fields - will be deprecated but kept for compatibility
+  // Legacy fields for compatibility - will be phased out
   budgetPaid: boolean;
   commissionPaid: boolean;
   disputeOpen: boolean;

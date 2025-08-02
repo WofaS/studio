@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import { useState } from 'react';
@@ -24,16 +25,29 @@ import {
   FormMessage,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2 } from 'lucide-react';
-import type { ShoppingList } from '@/lib/types';
+import { Loader2, ReceiptText, Type, Image as ImageIcon } from 'lucide-react';
+import type { ShoppingList, ShopperPaymentProof } from '@/lib/types';
 import { submitPaymentProof } from '@/lib/firebase/firestore';
 import Image from 'next/image';
 import { Progress } from './ui/progress';
 
 
 const paymentSchema = z.object({
-  proof: z.instanceof(FileList).refine(files => files.length > 0, 'Proof of payment is required.'),
+  proofType: z.enum(['image', 'transaction_id', 'message'], {
+    required_error: "You must select a proof type.",
+  }),
+  proofValue: z.union([z.instanceof(FileList), z.string()]),
+}).refine(data => {
+    if (data.proofType === 'image') {
+        return data.proofValue instanceof FileList && data.proofValue.length > 0;
+    }
+    return typeof data.proofValue === 'string' && data.proofValue.trim().length > 0;
+}, {
+    message: "Please provide the required proof.",
+    path: ["proofValue"],
 });
 
 type PaymentDialogProps = {
@@ -59,29 +73,41 @@ export function PaymentDialog({
 
   const form = useForm<z.infer<typeof paymentSchema>>({
     resolver: zodResolver(paymentSchema),
+    defaultValues: {
+        proofType: 'transaction_id',
+    }
   });
 
+  const proofType = form.watch('proofType');
+  
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
       setPreview(URL.createObjectURL(file));
-      form.setValue('proof', event.target.files as FileList);
-      form.clearErrors('proof');
+      form.setValue('proofValue', event.target.files as FileList);
+      form.clearErrors('proofValue');
     }
   };
   
   const commissionAmount = list.budget * (list.commissionRate / 100);
   const amount = type === 'budget' ? list.budget : commissionAmount;
+  const paymentDetails = type === 'budget' ? list.budgetPayment?.agentPaymentDetails : list.commissionPayment?.agentPaymentDetails;
+
   const title = `Pay ${type === 'budget' ? 'Budget' : 'Commission'}`;
-  const description = `Upload proof of payment for GH₵${amount.toFixed(2)} for the list "${list.listName}".`;
 
   const onSubmit = async (values: z.infer<typeof paymentSchema>) => {
     setLoading(true);
-    setUploadProgress(0);
+    setUploadProgress(null);
     try {
-      const file = values.proof[0];
-      await submitPaymentProof(list.id, type, file, (progress) => {
-        setUploadProgress(progress);
+      const proof: ShopperPaymentProof = {
+          type: values.proofType,
+          value: values.proofValue as any, // The value will be either FileList or string
+      }
+
+      await submitPaymentProof(list.id, type, proof, (progress) => {
+        if (values.proofType === 'image') {
+            setUploadProgress(progress);
+        }
       });
 
       toast({
@@ -110,30 +136,112 @@ export function PaymentDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+           <DialogDescription>
+            Submit proof of payment for GH₵{amount.toFixed(2)}. The agent has provided the following details for payment:
+          </DialogDescription>
+            {paymentDetails ? (
+                <div className="pt-2">
+                    <Card className="bg-secondary/50 p-3 text-sm">
+                        <p><strong>Account Name:</strong> {paymentDetails.accountName}</p>
+                        <p><strong>MoMo Number:</strong> {paymentDetails.momoNumber}</p>
+                        <p><strong>Network:</strong> {paymentDetails.network}</p>
+                    </Card>
+                </div>
+            ) : (
+                 <p className="text-sm text-destructive">Agent has not provided payment details yet.</p>
+            )}
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+
             <FormField
               control={form.control}
-              name="proof"
+              name="proofType"
               render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Proof of Payment (Image only)</FormLabel>
-                  <FormControl>
-                    <Input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleFileChange}
-                      disabled={loading}
-                    />
+                <FormItem className="space-y-3">
+                  <FormLabel>Select Proof Type</FormLabel>
+                   <FormControl>
+                    <RadioGroup
+                      onValueChange={field.onChange}
+                      defaultValue={field.value}
+                      className="grid grid-cols-3 gap-2"
+                    >
+                      <FormItem className="flex items-center space-x-2 space-y-0">
+                        <FormControl>
+                            <RadioGroupItem value="transaction_id" id="tid" className="peer sr-only" />
+                        </FormControl>
+                        <FormLabel htmlFor="tid" className="w-full text-center flex items-center justify-center gap-2 rounded-md border-2 border-muted bg-popover p-2 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary">
+                            <ReceiptText /> ID
+                        </FormLabel>
+                      </FormItem>
+                      <FormItem className="flex items-center space-x-2 space-y-0">
+                        <FormControl>
+                          <RadioGroupItem value="message" id="msg" className="peer sr-only" />
+                        </FormControl>
+                         <FormLabel htmlFor="msg" className="w-full text-center flex items-center justify-center gap-2 rounded-md border-2 border-muted bg-popover p-2 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary">
+                            <Type /> Message
+                        </FormLabel>
+                      </FormItem>
+                       <FormItem className="flex items-center space-x-2 space-y-0">
+                        <FormControl>
+                          <RadioGroupItem value="image" id="img" className="peer sr-only" />
+                        </FormControl>
+                         <FormLabel htmlFor="img" className="w-full text-center flex items-center justify-center gap-2 rounded-md border-2 border-muted bg-popover p-2 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary">
+                            <ImageIcon /> Image
+                        </FormLabel>
+                      </FormItem>
+                    </RadioGroup>
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
             />
 
-            {preview && (
+            <FormField
+              control={form.control}
+              name="proofValue"
+              render={({ field: { onChange, ...fieldProps } }) => (
+                <FormItem>
+                  <FormLabel>
+                    {proofType === 'image' && "Upload Image"}
+                    {proofType === 'transaction_id' && "Transaction ID"}
+                    {proofType === 'message' && "Payment Message"}
+                  </FormLabel>
+                  <FormControl>
+                    <>
+                        {proofType === 'image' && (
+                            <Input
+                                type="file"
+                                accept="image/*"
+                                onChange={handleFileChange}
+                                disabled={loading}
+                            />
+                        )}
+                        {proofType === 'transaction_id' && (
+                             <Input
+                                placeholder="Enter the transaction ID"
+                                onChange={onChange}
+                                {...fieldProps}
+                                disabled={loading}
+                            />
+                        )}
+                         {proofType === 'message' && (
+                             <Textarea
+                                placeholder="Paste the full payment confirmation message here."
+                                rows={4}
+                                onChange={onChange}
+                                {...fieldProps}
+                                disabled={loading}
+                            />
+                        )}
+                    </>
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            {preview && proofType === 'image' && (
               <div className="relative w-full aspect-video rounded-md overflow-hidden border">
                 <Image src={preview} alt="Payment proof preview" layout="fill" objectFit="contain" />
               </div>
@@ -152,7 +260,7 @@ export function PaymentDialog({
                   Cancel
                 </Button>
               </DialogClose>
-              <Button type="submit" disabled={loading}>
+              <Button type="submit" disabled={loading || !paymentDetails}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Submit Payment
               </Button>
