@@ -34,7 +34,7 @@ import { useAuth } from '@/hooks/use-auth';
 
 const requestSchema = z.object({
   momoNumber: z.string().min(10, 'Please enter a valid phone number.'),
-  network: z.enum(['MTN', 'Telecel', 'AT', 'G-Money']),
+  network: z.enum(['MTN', 'Telecel', 'AT', 'G-Money'], { required_error: 'Please select a network.'}),
   accountName: z.string().min(3, 'Please enter the account name.'),
 });
 
@@ -61,6 +61,8 @@ export function RequestPaymentDialog({
     resolver: zodResolver(requestSchema),
     defaultValues: {
         accountName: userProfile?.displayName ?? '',
+        momoNumber: '',
+        network: undefined,
     }
   });
 
@@ -84,7 +86,7 @@ export function RequestPaymentDialog({
       const updatedList: ShoppingList = {
         ...list,
         [paymentKey]: {
-            ...list[paymentKey],
+            ...(list as any)[paymentKey],
             requested: true,
             agentPaymentDetails: paymentDetails,
         }
