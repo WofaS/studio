@@ -21,34 +21,42 @@ function initializeAdminApp(): admin.app.App {
         }
     }
     
-    const serviceAccountString = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
-    
-    if (!serviceAccountString) {
-        throw new Error('Missing FIREBASE_SERVICE_ACCOUNT_KEY environment variable. Cannot initialize admin app.');
+    const projectId = process.env.FIREBASE_PROJECT_ID;
+    const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
+    const privateKey = process.env.FIREBASE_PRIVATE_KEY;
+    const storageBucket = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
+
+    if (!projectId || !clientEmail || !privateKey || !storageBucket) {
+        throw new Error('Missing required Firebase environment variables.');
     }
+    
+    // Replace the escaped newlines with actual newlines
+    const formattedPrivateKey = privateKey.replace(/\\n/g, '\n');
 
     try {
-        const serviceAccount = JSON.parse(serviceAccountString);
+        const serviceAccount = {
+            projectId,
+            clientEmail,
+            privateKey: formattedPrivateKey,
+        };
 
-        // This is the critical fix. The storageBucket URL must be provided.
         adminApp = admin.initializeApp({
             credential: admin.credential.cert(serviceAccount),
-            storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+            storageBucket: storageBucket,
         });
         
         return adminApp;
     } catch (error: any) {
-        console.error("Failed to parse FIREBASE_SERVICE_ACCOUNT_KEY or initialize admin app", error);
-        // Use a more specific error message if possible
+        console.error("Failed to initialize Firebase Admin app:", error);
+        
         if (error.code === 'app/duplicate-app') {
-            // This case should be handled by our checks, but as a safeguard:
             const existingApp = getApps()[0];
             if (existingApp) {
                 adminApp = existingApp;
                 return adminApp;
             }
         }
-        throw new Error(`Invalid service account key or Firebase Admin initialization failed: ${error.message}`);
+        throw new Error(`Firebase Admin initialization failed: ${error.message}`);
     }
 }
 
