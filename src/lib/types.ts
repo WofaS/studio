@@ -167,3 +167,10 @@ export type Notification = {
     read: boolean;
     createdAt: Timestamp;
 }
+
+export type AppSettings = {
+    commission: {
+        defaultRate: number; // e.g. 10 for 10%
+        agentSplit: number; // e.g. 75 for 75%
+    }
+}

@@ -4,6 +4,7 @@ import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimest
 import { app } from "./config";
 import type { ShoppingList, SupportTicket, ChatMessage, UserProfile, TicketResponse, Notification, AgentPaymentDetails, ShopperPaymentProof, DisputeMessage, Rating } from "@/lib/types";
 import { uploadFileWithProgress } from "./storage";
+import { getCommissionRate } from "./settings";
 
 const db = getFirestore(app);
 
@@ -32,9 +33,11 @@ export async function updateUserVerification(uid: string, isVerified: boolean) {
 // ===== SHOPPING LIST FUNCTIONS =====
 export async function createShoppingList(listData: Omit<ShoppingList, 'id' | 'createdAt' | 'commissionRate' | 'budgetPaid' | 'commissionPaid' | 'disputeOpen' | 'dispute'>) {
     const listsCol = collection(db, 'lists');
+    const commissionRate = await getCommissionRate();
+
     const docRef = await addDoc(listsCol, {
         ...listData,
-        commissionRate: 25, // Set commission to 25%
+        commissionRate: commissionRate,
         budgetPayment: { requested: false, paid: false, confirmed: false },
         commissionPayment: { requested: false, paid: false, confirmed: false },
         disputeOpen: false, // For legacy queries

@@ -44,6 +44,7 @@ import {
   ShieldAlert,
   Bell,
   BellRing,
+  Cog,
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useAuth } from '@/hooks/use-auth';
@@ -80,6 +81,7 @@ const navItems: Record<UserProfile['role'], NavItem[]> = {
     { href: '/admin/users', icon: Users, label: 'Manage Users', tooltip: 'Users' },
     { href: '/admin/support', icon: Ticket, label: 'All Tickets', tooltip: 'Support' },
     { href: '/admin/disputes', icon: ShieldAlert, label: 'Disputes', tooltip: 'Disputes' },
+    { href: '/admin/settings', icon: Cog, label: 'Settings', tooltip: 'Platform Settings' },
   ],
 };
 
