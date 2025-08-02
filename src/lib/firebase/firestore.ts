@@ -1,5 +1,4 @@
 
-
 import { getFirestore, collection, getDocs, doc, updateDoc, addDoc, serverTimestamp, query, where, deleteDoc, onSnapshot, orderBy, limit, Timestamp, arrayUnion, runTransaction, getDoc, writeBatch, increment } from "firebase/firestore";
 import { app } from "./config";
 import type { ShoppingList, SupportTicket, ChatMessage, UserProfile, TicketResponse, Notification, AgentPaymentDetails, ShopperPaymentProof, DisputeMessage, Rating } from "@/lib/types";
@@ -562,13 +561,21 @@ export async function addTicketResponse(
 
     const ticketRef = doc(db, 'tickets', ticketId);
     
+    const ticketDocBeforeUpdate = await getDoc(ticketRef);
+    if (!ticketDocBeforeUpdate.exists()) {
+        throw new Error("Ticket not found.");
+    }
+    const ticketDataBeforeUpdate = ticketDocBeforeUpdate.data() as SupportTicket;
+    
     await updateDoc(ticketRef, {
         responses: arrayUnion({
             ...responseData,
             message,
             mediaUrls,
             createdAt: Timestamp.now()
-        })
+        }),
+        // Re-open ticket if it was closed
+        status: ticketDataBeforeUpdate.status === 'Closed' ? 'Open' : ticketDataBeforeUpdate.status,
     });
     
     const ticketDoc = await getDoc(ticketRef);

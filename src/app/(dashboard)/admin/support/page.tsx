@@ -1,5 +1,4 @@
 
-
 'use client';
 
 import { getAdminUsers } from '@/lib/firebase/admin-firestore';
@@ -84,7 +83,7 @@ export default function ManageTicketsPage() {
             return () => unsubscribe();
         });
 
-    }, []); // Run only on mount
+    }, [toast, loading]);
 
 
   const handleReply = async (ticketId: string, replyText: string, files: FileList | null) => {

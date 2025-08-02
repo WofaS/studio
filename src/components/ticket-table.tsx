@@ -2,7 +2,7 @@
 'use client';
 import type { SupportTicket } from '@/lib/types';
 import { useAuth } from '@/hooks/use-auth';
-import { Loader2, Wand2, Paperclip, Image as ImageIcon, Video, File, X, UserCheck } from 'lucide-react';
+import { Loader2, Wand2, Paperclip, Image as ImageIcon, File, X, UserCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { format, formatRelative } from 'date-fns';
@@ -109,6 +109,14 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
         setReplyLoading(false);
     }
   };
+  
+  const handleRemoveAttachment = (fileName: string) => {
+    if (!attachments) return;
+    const newAttachments = Array.from(attachments).filter(file => file.name !== fileName);
+    const dataTransfer = new DataTransfer();
+    newAttachments.forEach(file => dataTransfer.items.add(file));
+    setAttachments(dataTransfer.files.length > 0 ? dataTransfer.files : null);
+  }
 
   const handleStatusChange = async (newStatus: SupportTicket['status']) => {
     if (!onStatusChange) return;
@@ -149,13 +157,13 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
             <div className="space-y-4 max-h-96 overflow-y-auto pr-2 border rounded-md p-4 bg-muted/50">
                 {allMessages.length > 0 ? (
                     allMessages.map((res, index) => (
-                        <div key={index} className={cn("flex gap-3", res.senderId !== user?.uid && 'items-start')}>
+                        <div key={index} className={cn("flex gap-3", res.senderId === user?.uid ? 'justify-end' : 'items-start')}>
                              {res.senderId !== user?.uid && (
                                 <Avatar className="h-8 w-8">
                                     <AvatarFallback>{res.senderName?.charAt(0)}</AvatarFallback>
                                 </Avatar>
                             )}
-                            <div className={cn("flex-1 rounded-md p-3", res.senderId === user?.uid ? 'bg-secondary text-secondary-foreground' : (res.senderRole === 'Admin' ? 'bg-background border' : 'bg-background') )}>
+                            <div className={cn("flex-1 rounded-md p-3 max-w-lg", res.senderId === user?.uid ? 'bg-secondary text-secondary-foreground' : (res.senderRole === 'Admin' ? 'bg-background border' : 'bg-background') )}>
                                 <div className="flex items-center justify-between">
                                     <div className="font-semibold text-sm flex items-center gap-2">
                                         {res.senderName}
@@ -214,7 +222,7 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
                                    <Badge key={file.name} variant="secondary" className="flex items-center gap-1">
                                         {file.type.startsWith('image/') && <ImageIcon className="h-3 w-3" />}
                                         <span className="truncate max-w-[100px]">{file.name}</span>
-                                        <button onClick={() => setAttachments(null)}><X className="h-3 w-3" /></button>
+                                        <button type="button" onClick={() => handleRemoveAttachment(file.name)}><X className="h-3 w-3" /></button>
                                     </Badge>
                                 ))}
                             </div>

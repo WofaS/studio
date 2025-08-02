@@ -1,5 +1,4 @@
 
-
 'use client';
 
 import { useState } from 'react';
@@ -31,7 +30,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/use-auth';
 import { createSupportTicket } from '@/lib/firebase/firestore';
-import { Loader2, Check, ChevronsUpDown, Paperclip, X, ImageIcon, Video } from 'lucide-react';
+import { Loader2, Check, ChevronsUpDown, Paperclip, X, ImageIcon } from 'lucide-react';
 import type { SupportTicket } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Input } from './ui/input';
