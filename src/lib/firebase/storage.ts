@@ -1,5 +1,6 @@
 
-import { getStorage, ref, uploadBytesResumable, getDownloadURL, onSnapshot } from "firebase/storage";
+
+import { getStorage, ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app } from "./config";
 import { v4 as uuidv4 } from 'uuid';
 
