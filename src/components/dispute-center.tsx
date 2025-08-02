@@ -132,7 +132,7 @@ export function DisputeCenter({ list, onUpdate }: { list: ShoppingList; onUpdate
                         {loading ? <Loader2 className="m-auto animate-spin" /> :
                          messages.length === 0 ? <p className="m-auto text-muted-foreground text-sm">No messages yet. Start the conversation.</p> :
                          messages.map((msg, idx) => (
-                             <div key={idx} className={cn("flex items-start gap-3", msg.senderId === user?.uid && "justify-end")}>
+                             <div key={msg.id} className={cn("flex items-start gap-3", msg.senderId === user?.uid && "justify-end")}>
                                 {msg.senderId !== user?.uid && <Avatar className="h-8 w-8"><AvatarFallback>{msg.senderName?.[0]}</AvatarFallback></Avatar>}
                                 <div className={cn("rounded-lg p-3 max-w-sm", msg.senderId === user?.uid ? "bg-primary text-primary-foreground" : "bg-background")}>
                                     <p className="text-sm font-semibold">{msg.senderName}</p>

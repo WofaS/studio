@@ -71,7 +71,7 @@ export async function updateShoppingListStatus(listId: string, status: ShoppingL
             createdAt: serverTimestamp(),
             history: [{
                 status: 'Awaiting Admin',
-                updatedAt: serverTimestamp(),
+                updatedAt: Timestamp.now(),
                 updatedBy: 'system'
             }]
         };
@@ -244,7 +244,7 @@ export async function confirmPayment(listId: string, type: 'budget' | 'commissio
 
 export async function raiseDispute(listId: string, reason: string, raisedBy: 'Shopper' | 'Agent') {
     const listRef = doc(db, 'lists', listId);
-    const now = serverTimestamp();
+    const now = Timestamp.now();
     const disputeData = {
         raisedBy,
         reason,
@@ -283,7 +283,7 @@ export async function updateDisputeStatus(listId: string, status: 'Negotiating' 
 
 export async function resolveDispute(listId: string, resolution: string) {
     const listRef = doc(db, 'lists', listId);
-    const now = serverTimestamp();
+    const now = Timestamp.now();
     await updateDoc(listRef, {
         'dispute.status': 'Resolved',
         'dispute.resolution': resolution,
@@ -340,7 +340,7 @@ export function getDisputeMessages(listId: string, callback: (messages: DisputeM
     }, onError);
 }
 
-export async function sendDisputeMessage(listId: string, messageData: Omit<DisputeMessage, 'createdAt'>) {
+export async function sendDisputeMessage(listId: string, messageData: Omit<DisputeMessage, 'id' |'createdAt'>) {
     const messagesCol = collection(db, 'disputes', listId, 'messages');
     await addDoc(messagesCol, {
         ...messageData,
