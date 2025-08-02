@@ -209,7 +209,7 @@ export function PaymentDialog({
                     {proofType === 'message' && "Payment Message"}
                   </FormLabel>
                   <FormControl>
-                    <>
+                      <div>
                       {proofType === 'image' && (
                           <Input
                               type="file"
@@ -235,7 +235,7 @@ export function PaymentDialog({
                               disabled={loading}
                           />
                       )}
-                    </>
+                    </div>
                   </FormControl>
                   <FormMessage />
                 </FormItem>
