@@ -40,7 +40,7 @@ const paymentSchema = z.object({
   proofType: z.enum(['image', 'transaction_id', 'message'], {
     required_error: "You must select a proof type.",
   }),
-  proofValue: z.union([z.instanceof(FileList), z.string()]),
+  proofValue: z.union([z.instanceof(FileList).optional(), z.string().optional()]),
 }).refine(data => {
     if (data.proofType === 'image') {
         return data.proofValue instanceof FileList && data.proofValue.length > 0;
@@ -76,6 +76,7 @@ export function PaymentDialog({
     resolver: zodResolver(paymentSchema),
     defaultValues: {
         proofType: 'transaction_id',
+        proofValue: "",
     }
   });
 
@@ -201,7 +202,7 @@ export function PaymentDialog({
             <FormField
               control={form.control}
               name="proofValue"
-              render={({ field: { onChange, ...fieldProps } }) => (
+              render={({ field: { onChange, value, ...fieldProps } }) => (
                 <FormItem>
                   <FormLabel>
                     {proofType === 'image' && "Upload Image"}
@@ -222,6 +223,7 @@ export function PaymentDialog({
                            <Input
                               placeholder="Enter the transaction ID"
                               onChange={onChange}
+                              value={typeof value === 'string' ? value : ''}
                               {...fieldProps}
                               disabled={loading}
                           />
@@ -231,6 +233,7 @@ export function PaymentDialog({
                               placeholder="Paste the full payment confirmation message here."
                               rows={4}
                               onChange={onChange}
+                              value={typeof value === 'string' ? value : ''}
                               {...fieldProps}
                               disabled={loading}
                           />
