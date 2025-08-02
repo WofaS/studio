@@ -28,6 +28,8 @@ function initializeAdminApp(): admin.app.App {
 
     try {
         const serviceAccount = JSON.parse(serviceAccountString);
+
+        // This is the critical fix. The storageBucket URL must be provided.
         adminApp = admin.initializeApp({
             credential: admin.credential.cert(serviceAccount),
             storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
