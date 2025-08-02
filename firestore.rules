@@ -1,60 +1,72 @@
-
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper Functions
-    function isOwner(userId) {
-      return request.auth.uid == userId;
+    // Helper functions to make rules clearer
+    function isAuth() {
+      return request.auth != null;
     }
 
     function isAdmin() {
-      return request.auth.token.role == 'Admin';
+      return isAuth() && request.auth.token.role == 'Admin';
     }
 
-    function isAgent() {
-      return request.auth.token.role == 'Agent';
+    function isOwner(userId) {
+      return isAuth() && request.auth.uid == userId;
     }
     
-    function isShopper() {
-      return request.auth.token.role == 'Shopper';
+    function isAgent() {
+        return isAuth() && request.auth.token.role == 'Agent';
     }
 
-    // Collection Rules
+    // USERS: Users can read/update their own data. Admins can read/update any user.
     match /users/{userId} {
-      allow read: if isOwner(userId) || isAdmin();
-      allow write: if isOwner(userId) || isAdmin();
+      allow read, update: if isOwner(userId) || isAdmin();
+      allow create: if isAuth();
     }
 
+    // LISTS: Defines access control for shopping lists.
     match /lists/{listId} {
-      allow read: if isOwner(resource.data.shopperId) || isOwner(resource.data.agentId) || isAdmin();
-      allow create: if isShopper() && isOwner(request.resource.data.shopperId);
+      allow read: if isOwner(resource.data.shopperId) || request.auth.uid == resource.data.agentId || isAdmin();
+      
+      allow create: if isOwner(request.resource.data.shopperId);
+
       allow update: if 
-        isAdmin() || 
+        // Admin can update anything
+        isAdmin() ||
+        // Shopper can update ONLY if the list is still 'Pending'
         (isOwner(resource.data.shopperId) && resource.data.status == 'Pending') ||
-        (isOwner(resource.data.agentId)) ||
-        (isAgent() && resource.data.status == 'Pending' && request.resource.data.agentId == request.auth.uid);
+        // Agent can accept a pending job
+        (isAgent() && resource.data.status == 'Pending' && request.resource.data.agentId == request.auth.uid) ||
+        // Assigned Agent can update (e.g., change status)
+        (request.auth.uid == resource.data.agentId);
+
       allow delete: if isOwner(resource.data.shopperId) && resource.data.status == 'Pending';
-    }
 
-    match /tickets/{ticketId} {
-      allow read, write: if isOwner(resource.data.userId) || isAdmin();
-      allow create: if request.auth != null;
-    }
-
-    match /chats/{listId}/messages/{messageId} {
-      function isChatParticipant(listId) {
-        let list = get(/databases/$(database)/documents/lists/$(listId)).data;
-        return isOwner(list.shopperId) || isOwner(list.agentId);
+      // CHAT: Messages are scoped to a shopping list
+      match /messages/{messageId} {
+        allow read, create: if 
+          isOwner(get(/databases/$(database)/documents/lists/$(listId)).data.shopperId) || 
+          request.auth.uid == get(/databases/$(database)/documents/lists/$(listId)).data.agentId ||
+          isAdmin();
       }
-      allow read, create: if isAdmin() || isChatParticipant(listId);
     }
-
+    
+    // TICKETS: Can be read/updated by owner or admin. Any authenticated user can create.
+    match /tickets/{ticketId} {
+      allow read, update: if isOwner(resource.data.userId) || isAdmin();
+      allow create: if isAuth();
+    }
+    
+    // NOTIFICATIONS: Can only be read by the recipient.
     match /notifications/{notificationId} {
-      allow read, update: if isOwner(resource.data.recipientId);
-      // No one can create notifications directly, they are created via backend functions
-      allow create: if false; 
+        allow read, update: if isOwner(resource.data.recipientId);
+    }
+    
+    // Fallback for chat messages if list document is deleted
+    match /chats/{listId}/messages/{messageId} {
+      allow read, create: if isAdmin(); // Only admins can access orphaned chats
     }
   }
 }
