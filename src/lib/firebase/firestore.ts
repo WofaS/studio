@@ -462,6 +462,7 @@ export async function createSupportTicket(ticketData: Omit<SupportTicket, 'id' |
     if (files && files.length > 0) {
        let totalProgress = 0;
        const fileProgress: { [key: string]: number } = {};
+       const filesArray = Array.from(files);
 
        const updateOverallProgress = () => {
            const progresses = Object.values(fileProgress);
@@ -469,7 +470,7 @@ export async function createSupportTicket(ticketData: Omit<SupportTicket, 'id' |
            onProgress(totalProgress);
        };
 
-       const uploadPromises = Array.from(files).map(file => {
+       const uploadPromises = filesArray.map(file => {
            fileProgress[file.name] = 0;
            return uploadFileWithProgress(file, `tickets/${ticketData.userId}`, (progress) => {
                fileProgress[file.name] = progress;
@@ -572,13 +573,12 @@ export async function addTicketResponse(
 ) {
     const mediaUrls: string[] = [];
     if (files && files.length > 0) {
-        let totalProgress = 0;
         const fileProgress: { [key: string]: number } = {};
         const filesArray = Array.from(files);
 
         const updateOverallProgress = () => {
             const progresses = Object.values(fileProgress);
-            totalProgress = progresses.reduce((acc, p) => acc + p, 0) / progresses.length;
+            const totalProgress = progresses.reduce((acc, p) => acc + p, 0) / progresses.length;
             onProgress(totalProgress);
         };
 
