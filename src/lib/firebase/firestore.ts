@@ -573,15 +573,15 @@ export async function addTicketResponse(
 ) {
     const mediaUrls: string[] = [];
     if (files && files.length > 0) {
-        const fileProgress: { [key: string]: number } = {};
         const filesArray = Array.from(files);
+        const fileProgress: { [key: string]: number } = {};
 
         const updateOverallProgress = () => {
             const progresses = Object.values(fileProgress);
             const totalProgress = progresses.reduce((acc, p) => acc + p, 0) / progresses.length;
             onProgress(totalProgress);
         };
-
+        
         const uploadPromises = filesArray.map(file => {
             fileProgress[file.name] = 0;
             return uploadFileWithProgress(file, `tickets/${ticketId}`, (progress) => {
