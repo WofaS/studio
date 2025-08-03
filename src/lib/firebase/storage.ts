@@ -1,5 +1,4 @@
 
-
 import { getStorage, ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app } from "./config";
 import { v4 as uuidv4 } from 'uuid';
@@ -12,6 +11,7 @@ export const uploadFileWithProgress = (
     onProgress: (progress: number) => void
 ): Promise<string> => {
     return new Promise((resolve, reject) => {
+        // Correctly construct the file reference using the path and a unique name.
         const fileRef = ref(storage, `${path}/${uuidv4()}-${file.name}`);
         const uploadTask = uploadBytesResumable(fileRef, file);
 
