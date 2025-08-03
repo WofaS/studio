@@ -2,7 +2,7 @@
 'use client';
 import type { SupportTicket } from '@/lib/types';
 import { useAuth } from '@/hooks/use-auth';
-import { Loader2, Wand2, Paperclip, Image as ImageIcon, File, X, UserCheck } from 'lucide-react';
+import { Loader2, Wand2, Paperclip, X, UserCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { format, formatRelative } from 'date-fns';
@@ -27,7 +27,7 @@ type TicketWithUserData = SupportTicket & {
 type TicketAccordionProps = {
   tickets: TicketWithUserData[];
   onStatusChange?: (ticketId: string, newStatus: SupportTicket['status']) => void;
-  onReply?: (ticketId: string, replyText: string, files: FileList | null, onProgress: (progress: number) => void) => Promise<void>;
+  onReply: (ticketId: string, replyText: string, files: FileList | null, onProgress: (progress: number) => void) => Promise<void>;
 };
 
 function formatDate(timestamp: any) {
@@ -46,25 +46,16 @@ function formatDateTime(timestamp: any) {
 }
 
 function MediaPreview({ url }: { url: string }) {
-    const isImage = /\.(jpg|jpeg|png|gif)$/i.test(url) || url.includes('image');
-
     return (
         <div className="mt-2">
-            {isImage ? (
-                <a href={url} target="_blank" rel="noopener noreferrer">
-                    <img src={url} alt="Attachment" className="max-w-xs rounded-md" />
-                </a>
-            ) : (
-                <a href={url} target="_blank" rel="noopener noreferrer" className="text-primary underline flex items-center gap-2">
-                    <File className="h-4 w-4" />
-                    View Attachment
-                </a>
-            )}
+            <a href={url} target="_blank" rel="noopener noreferrer">
+                <img src={url} alt="Attachment" className="max-w-xs rounded-md border" />
+            </a>
         </div>
     );
 }
 
-function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: TicketWithUserData, onStatusChange?: TicketAccordionProps['onStatusChange'], onReply?: TicketAccordionProps['onReply']}) {
+function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: TicketWithUserData, onStatusChange?: TicketAccordionProps['onStatusChange'], onReply: TicketAccordionProps['onReply']}) {
   const { toast } = useToast();
   const [reply, setReply] = useState('');
   const [attachments, setAttachments] = useState<FileList | null>(null);
@@ -76,7 +67,7 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
   const { user, userProfile } = useAuth();
   const isAdmin = userProfile?.role === 'Admin';
   const isTicketOwner = user?.uid === ticket.userId;
-  const canReply = (isAdmin || isTicketOwner) && ticket.status !== 'Closed' && onReply;
+  const canReply = (isAdmin || isTicketOwner) && ticket.status !== 'Closed';
 
 
   const handleSuggestReply = async () => {
@@ -105,9 +96,7 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
     setUploadProgress(null);
     try {
         await onReply(ticket.id, reply, attachments, (progress) => {
-            if(attachments && attachments.length > 0) {
-                setUploadProgress(progress);
-            }
+            setUploadProgress(progress);
         });
         setReply('');
         setAttachments(null);
@@ -301,7 +290,7 @@ function TicketConversation({ ticket, onStatusChange, onReply }: { ticket: Ticke
 
 
 export function TicketAccordion({ tickets: initialTickets, onStatusChange, onReply }: TicketAccordionProps) {
-  const { user, userProfile } = useAuth();
+  const { userProfile } = useAuth();
   const isAdmin = userProfile?.role === 'Admin';
 
   if (initialTickets.length === 0) {

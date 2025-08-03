@@ -109,7 +109,7 @@ export default function ManageTicketsPage() {
       toast({
         variant: 'destructive',
         title: 'Error',
-        description: 'Could not send the reply.',
+        description: error.message || 'Could not send the reply.',
       });
       // Re-throw the error to ensure the calling component knows about it
       throw error;

@@ -30,7 +30,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/use-auth';
 import { createSupportTicket } from '@/lib/firebase/firestore';
-import { Loader2, Check, ChevronsUpDown, Paperclip, X, ImageIcon } from 'lucide-react';
+import { Loader2, Check, ChevronsUpDown, Paperclip, X } from 'lucide-react';
 import type { SupportTicket } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Input } from './ui/input';
@@ -100,9 +100,7 @@ export function NewTicketDialog({
         };
         
         const newTicketId = await createSupportTicket(newTicketData, attachments, (progress) => {
-            if (attachments && attachments.length > 0) {
-                setUploadProgress(progress);
-            }
+            setUploadProgress(progress);
         });
 
         const createdTicket: SupportTicket = {
@@ -118,8 +116,6 @@ export function NewTicketDialog({
         });
         onSuccess(createdTicket);
         onOpenChange(false);
-        form.reset();
-        setAttachments(null);
 
     } catch (error) {
       console.error('Error creating ticket:', error);
@@ -142,9 +138,18 @@ export function NewTicketDialog({
     setAttachments(dataTransfer.files.length > 0 ? dataTransfer.files : null);
   }
 
+  const handleOpenChange = (isOpen: boolean) => {
+      if (!isOpen) {
+          form.reset();
+          setAttachments(null);
+          setUploadProgress(null);
+      }
+      onOpenChange(isOpen);
+  }
+
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
         {children && <DialogTrigger asChild>{children}</DialogTrigger>}
         <DialogContent className="sm:max-w-xl">
             <DialogHeader>
@@ -248,7 +253,6 @@ export function NewTicketDialog({
                         <div className="flex flex-wrap gap-2 mt-2">
                            {Array.from(attachments).map(file => (
                                <Badge key={file.name} variant="secondary" className="flex items-center gap-1">
-                                    {file.type.startsWith('image/') && <ImageIcon className="h-3 w-3" />}
                                     <span className="truncate max-w-[100px]">{file.name}</span>
                                     <button type="button" onClick={() => handleRemoveAttachment(file.name)}><X className="h-3 w-3" /></button>
                                 </Badge>

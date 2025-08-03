@@ -460,23 +460,21 @@ export async function sendDisputeMessage(listId: string, messageData: Omit<Dispu
 export async function createSupportTicket(ticketData: Omit<SupportTicket, 'id' | 'createdAt' | 'responses' | 'mediaUrls'>, files: FileList | null, onProgress: (progress: number) => void) {
     const mediaUrls: string[] = [];
     if (files && files.length > 0) {
-       let totalProgress = 0;
-       const fileProgress: { [key: string]: number } = {};
        const filesArray = Array.from(files);
+       const fileProgress: { [key: string]: number } = Object.fromEntries(filesArray.map(file => [file.name, 0]));
 
        const updateOverallProgress = () => {
            const progresses = Object.values(fileProgress);
-           totalProgress = progresses.reduce((acc, p) => acc + p, 0) / progresses.length;
+           const totalProgress = progresses.reduce((acc, p) => acc + p, 0) / progresses.length;
            onProgress(totalProgress);
        };
 
-       const uploadPromises = filesArray.map(file => {
-           fileProgress[file.name] = 0;
-           return uploadFileWithProgress(file, `tickets/${ticketData.userId}`, (progress) => {
+       const uploadPromises = filesArray.map(file => 
+           uploadFileWithProgress(file, `tickets/${ticketData.userId}`, (progress) => {
                fileProgress[file.name] = progress;
                updateOverallProgress();
-           });
-       });
+           })
+       );
        const urls = await Promise.all(uploadPromises);
        mediaUrls.push(...urls);
     }
@@ -574,7 +572,7 @@ export async function addTicketResponse(
     const mediaUrls: string[] = [];
     if (files && files.length > 0) {
         const filesArray = Array.from(files);
-        const fileProgress: { [key: string]: number } = {};
+        const fileProgress: { [key: string]: number } = Object.fromEntries(filesArray.map(file => [file.name, 0]));
 
         const updateOverallProgress = () => {
             const progresses = Object.values(fileProgress);
@@ -582,13 +580,12 @@ export async function addTicketResponse(
             onProgress(totalProgress);
         };
         
-        const uploadPromises = filesArray.map(file => {
-            fileProgress[file.name] = 0;
-            return uploadFileWithProgress(file, `tickets/${ticketId}`, (progress) => {
+        const uploadPromises = filesArray.map(file => 
+            uploadFileWithProgress(file, `tickets/${ticketId}`, (progress) => {
                 fileProgress[file.name] = progress;
                 updateOverallProgress();
-            });
-        });
+            })
+        );
 
         const urls = await Promise.all(uploadPromises);
         mediaUrls.push(...urls);

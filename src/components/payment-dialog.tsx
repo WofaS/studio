@@ -87,6 +87,9 @@ export function PaymentDialog({
       setPreview(URL.createObjectURL(file));
       form.setValue('proofValue', event.target.files as FileList);
       form.clearErrors('proofValue');
+    } else {
+      setPreview(null);
+      form.setValue('proofValue', undefined);
     }
   };
   
@@ -133,7 +136,14 @@ export function PaymentDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(isOpen) => {
+        if (!isOpen) {
+            form.reset();
+            setPreview(null);
+            setUploadProgress(null);
+        }
+        onOpenChange(isOpen);
+    }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
