@@ -564,32 +564,34 @@ export async function updateTicketStatus(ticketId: string, status: SupportTicket
 }
 
 export async function addTicketResponse(
-    ticketId: string, 
+    ticketId: string,
     responseData: Omit<TicketResponse, 'createdAt' | 'mediaUrls' | 'message'>,
     message: string,
     files: FileList | null,
     onProgress: (progress: number) => void
 ) {
     const mediaUrls: string[] = [];
-     if (files && files.length > 0) {
-       let totalProgress = 0;
-       const fileProgress: { [key: string]: number } = {};
+    if (files && files.length > 0) {
+        let totalProgress = 0;
+        const fileProgress: { [key: string]: number } = {};
+        const filesArray = Array.from(files);
 
-       const updateOverallProgress = () => {
-           const progresses = Object.values(fileProgress);
-           totalProgress = progresses.reduce((acc, p) => acc + p, 0) / progresses.length;
-           onProgress(totalProgress);
-       };
+        const updateOverallProgress = () => {
+            const progresses = Object.values(fileProgress);
+            totalProgress = progresses.reduce((acc, p) => acc + p, 0) / progresses.length;
+            onProgress(totalProgress);
+        };
 
-       const uploadPromises = Array.from(files).map(file => {
-           fileProgress[file.name] = 0;
-           return uploadFileWithProgress(file, `tickets/${ticketId}`, (progress) => {
-               fileProgress[file.name] = progress;
-               updateOverallProgress();
-           });
-       });
-       const urls = await Promise.all(uploadPromises);
-       mediaUrls.push(...urls);
+        const uploadPromises = filesArray.map(file => {
+            fileProgress[file.name] = 0;
+            return uploadFileWithProgress(file, `tickets/${ticketId}`, (progress) => {
+                fileProgress[file.name] = progress;
+                updateOverallProgress();
+            });
+        });
+
+        const urls = await Promise.all(uploadPromises);
+        mediaUrls.push(...urls);
     }
 
     const ticketRef = doc(db, 'tickets', ticketId);
@@ -607,7 +609,6 @@ export async function addTicketResponse(
             mediaUrls,
             createdAt: Timestamp.now()
         }),
-        // Re-open ticket if it was closed
         status: ticketDataBeforeUpdate.status === 'Closed' ? 'Open' : ticketDataBeforeUpdate.status,
     });
     
